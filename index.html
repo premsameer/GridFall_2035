@@ -1,0 +1,4494 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gridfall 2035</title>
+  <style>
+    :root {
+      --bg: #04060a;
+      --bg-deep: #060810;
+      --panel: rgba(7, 12, 18, 0.8);
+      --panel-strong: rgba(10, 15, 22, 0.95);
+      --line: rgba(110, 231, 255, 0.22);
+      --line-warm: rgba(255, 168, 88, 0.26);
+      --text: #f4fbfb;
+      --muted: #92a8af;
+      --cyan: #55f3ff;
+      --mint: #67f2a8;
+      --amber: #ffbf5c;
+      --orange: #ff7d32;
+      --pink: #ff4fd8;
+      --red: #ff4d60;
+      --green: #78f292;
+      --blue: #7ea7ff;
+      --shadow: rgba(0, 0, 0, 0.72);
+      color-scheme: dark;
+      font-family:
+        "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 18%, rgba(255, 125, 50, 0.16), transparent 24%),
+        radial-gradient(circle at 82% 22%, rgba(85, 243, 255, 0.14), transparent 22%),
+        radial-gradient(circle at 50% 82%, rgba(255, 79, 216, 0.08), transparent 26%),
+        linear-gradient(180deg, #020308 0%, var(--bg) 38%, #020204 100%);
+      color: var(--text);
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    #cityCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(255, 168, 88, 0.14), transparent 25%),
+        radial-gradient(circle at 80% 24%, rgba(85, 243, 255, 0.12), transparent 24%),
+        linear-gradient(180deg, #02040a 0%, #080b12 55%, #020306 100%);
+    }
+
+    #effectCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 5;
+      pointer-events: none;
+      background: transparent;
+    }
+
+    .rain-layer,
+    .scanlines,
+    .vignette,
+    .glitch-wash {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .scanlines {
+      mix-blend-mode: overlay;
+      opacity: 0.17;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(255, 255, 255, 0.045) 0,
+          rgba(255, 255, 255, 0.045) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      animation: scanFloat 7s linear infinite;
+    }
+
+    .vignette {
+      z-index: 2;
+      background:
+        radial-gradient(circle at 50% 42%, transparent 0 43%, rgba(0, 0, 0, 0.42) 74%, rgba(0, 0, 0, 0.9) 100%),
+        linear-gradient(90deg, rgba(255, 79, 216, 0.08), transparent 16% 84%, rgba(85, 243, 255, 0.06));
+    }
+
+    .glitch-wash {
+      z-index: 3;
+      opacity: 0;
+      background:
+        linear-gradient(90deg, transparent, rgba(103, 232, 255, 0.16), transparent),
+        linear-gradient(180deg, transparent, rgba(255, 79, 216, 0.11), transparent);
+      mix-blend-mode: screen;
+      animation: glitchWash 11s steps(1) infinite;
+    }
+
+    @keyframes scanFloat {
+      from { transform: translateY(0); }
+      to { transform: translateY(16px); }
+    }
+
+    @keyframes glitchWash {
+      0%, 93%, 100% { opacity: 0; transform: translateX(0); }
+      94% { opacity: 0.52; transform: translateX(-1.2%); }
+      95% { opacity: 0.14; transform: translateX(1.4%); }
+      96% { opacity: 0.38; transform: translateX(-0.5%); }
+    }
+
+    .game {
+      position: relative;
+      z-index: 4;
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: 14px;
+      gap: 12px;
+      min-width: 320px;
+      perspective: 1000px;
+    }
+
+    .topbar,
+    .bottombar,
+    .panel,
+    .district-detail,
+    .crisis-detail {
+      border: 1px solid var(--line);
+      background:
+        linear-gradient(135deg, rgba(85, 243, 255, 0.08), transparent 30%),
+        linear-gradient(315deg, rgba(255, 127, 60, 0.08), transparent 44%),
+        var(--panel);
+      box-shadow: 0 22px 70px var(--shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(20px) saturate(1.25);
+    }
+
+    .topbar {
+      min-height: 76px;
+      display: grid;
+      grid-template-columns: minmax(210px, 1fr) minmax(360px, 2fr) auto;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 18px;
+      overflow: hidden;
+      position: relative;
+      transform: translateZ(0);
+    }
+
+    .topbar::before,
+    .panel::before,
+    .bottombar::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.07), transparent 16% 84%, rgba(255, 255, 255, 0.04));
+      opacity: 0.45;
+    }
+
+    .brand {
+      display: grid;
+      gap: 2px;
+    }
+
+    .brand-wrap {
+      display: grid;
+      gap: 8px;
+      align-content: start;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: clamp(1.08rem, 1.9vw, 1.95rem);
+      font-weight: 900;
+      color: #f6fbfb;
+      text-shadow:
+        0 0 14px rgba(85, 243, 255, 0.35),
+        1px 0 rgba(255, 79, 216, 0.42),
+        0 0 26px rgba(255, 168, 88, 0.12);
+      white-space: nowrap;
+    }
+
+    .brand-title span {
+      color: var(--amber);
+    }
+
+    .brand-subtitle {
+      color: #b8c9ce;
+      font-size: 0.7rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(90px, 1fr));
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .stat-chip {
+      min-width: 0;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.03));
+      padding: 8px 10px;
+      border-radius: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-chip::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--cyan), var(--pink), var(--amber), var(--orange));
+      opacity: 0.86;
+      transform: scaleX(var(--fill, 0.5));
+      transform-origin: left;
+    }
+
+    .stat-label {
+      color: #a8bcc1;
+      font-size: 0.66rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .stat-value {
+      margin-top: 3px;
+      font-weight: 850;
+      font-size: 1rem;
+      white-space: nowrap;
+    }
+
+    .top-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      min-width: 210px;
+    }
+
+    .icon-btn,
+    .text-btn,
+    .choice-btn,
+    .resource-btn,
+    .district-btn,
+    .crisis-btn {
+      border: 1px solid rgba(85, 243, 255, 0.26);
+      background: linear-gradient(180deg, rgba(6, 12, 18, 0.86), rgba(14, 20, 28, 0.92));
+      color: var(--text);
+      border-radius: 18px;
+      transition:
+        border-color 160ms ease,
+        transform 160ms ease,
+        background 160ms ease,
+        box-shadow 160ms ease;
+    }
+
+    .icon-btn,
+    .text-btn {
+      min-height: 34px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .icon-btn {
+      width: 36px;
+      padding: 0;
+      font-size: 1rem;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: rgba(255, 168, 88, 0.72);
+      background: linear-gradient(180deg, rgba(14, 24, 34, 0.92), rgba(20, 28, 38, 0.98));
+      box-shadow: 0 0 24px rgba(85, 243, 255, 0.14);
+      transform: translateY(-1px);
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      color: rgba(238, 247, 247, 0.42);
+      border-color: rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.3);
+    }
+
+    .layout {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(235px, 0.82fr) minmax(360px, 1.48fr) minmax(300px, 1fr);
+      gap: 12px;
+    }
+
+    .panel {
+      min-height: 0;
+      position: relative;
+      border-radius: 24px;
+      padding: 12px;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(103, 232, 255, 0.4) rgba(0, 0, 0, 0.1);
+      position: relative;
+    }
+
+    .panel-scroll {
+      min-height: 0;
+      overflow: auto;
+      padding-right: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(103, 232, 255, 0.4) rgba(0, 0, 0, 0.1);
+    }
+
+    .section-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text);
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      min-height: 22px;
+    }
+
+    .section-title small {
+      color: var(--muted);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-align: right;
+    }
+
+    .meter-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .meter {
+      display: grid;
+      gap: 5px;
+    }
+
+    .meter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .meter-head strong {
+      color: var(--text);
+      font-size: 0.82rem;
+      letter-spacing: 0;
+    }
+
+    .bar {
+      height: 8px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .bar span {
+      display: block;
+      width: var(--w, 50%);
+      min-width: 1px;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--bar-a, var(--cyan)), var(--bar-b, var(--mint)));
+      box-shadow: 0 0 16px color-mix(in srgb, var(--bar-b, var(--cyan)), transparent 50%);
+      transition: width 500ms ease, background 500ms ease;
+    }
+
+    .bar.danger span {
+      --bar-a: var(--orange);
+      --bar-b: var(--red);
+    }
+
+    .bar.warn span {
+      --bar-a: var(--amber);
+      --bar-b: var(--orange);
+    }
+
+    .bar.good span {
+      --bar-a: var(--mint);
+      --bar-b: var(--cyan);
+    }
+
+    .divider {
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(124, 232, 255, 0.32), transparent);
+      flex: 0 0 auto;
+    }
+
+    .briefing {
+      line-height: 1.45;
+      color: #d5e4e7;
+      font-size: 0.83rem;
+    }
+
+    .urgency-panel {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(0, 0, 0, 0.22);
+    }
+
+    .urgency-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .urgency-label {
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-size: 0.67rem;
+    }
+
+    .urgency-state {
+      font-size: 0.94rem;
+      font-weight: 850;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .urgency-note {
+      color: #dfeaea;
+      font-size: 0.78rem;
+      line-height: 1.35;
+    }
+
+    .urgency-bad { color: var(--red); }
+    .urgency-warn { color: var(--amber); }
+    .urgency-good { color: var(--mint); }
+
+    .briefing strong {
+      color: var(--amber);
+    }
+
+    .weather {
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      background: rgba(0, 0, 0, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 6px;
+    }
+
+    .weather-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .weather-row strong {
+      color: var(--text);
+      letter-spacing: 0;
+      text-transform: none;
+      text-align: right;
+    }
+
+    .district-grid {
+      min-height: 260px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .district-btn {
+      --risk: 0.4;
+      min-height: 112px;
+      padding: 9px;
+      text-align: left;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 10%, rgba(255, 191, 105, calc(var(--risk) * 0.22)), transparent 34%),
+        radial-gradient(circle at 78% 70%, rgba(103, 232, 255, calc((1 - var(--risk)) * 0.18)), transparent 38%),
+        rgba(3, 12, 18, 0.7);
+    }
+
+    .district-btn.selected {
+      border-color: rgba(255, 191, 105, 0.85);
+      box-shadow:
+        0 0 26px rgba(255, 191, 105, 0.15),
+        inset 0 0 0 1px rgba(255, 191, 105, 0.2);
+    }
+
+    .district-btn.locked {
+      opacity: 0.5;
+      filter: grayscale(0.6);
+    }
+
+    .district-btn::before {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      background:
+        linear-gradient(90deg, transparent, rgba(255, 75, 92, calc(var(--risk) * 0.17)), transparent),
+        repeating-linear-gradient(
+          135deg,
+          transparent 0 11px,
+          rgba(255, 255, 255, 0.03) 11px 12px
+        );
+      opacity: calc(0.25 + var(--risk) * 0.55);
+      animation: corruptionPulse calc(2.3s + (1 - var(--risk)) * 2.4s) ease-in-out infinite alternate;
+    }
+
+    @keyframes corruptionPulse {
+      from { transform: translateX(-2px); opacity: 0.18; }
+      to { transform: translateX(3px); opacity: 0.72; }
+    }
+
+    .district-name,
+    .district-stats,
+    .district-tags {
+      position: relative;
+      z-index: 1;
+    }
+
+    .district-name {
+      font-weight: 850;
+      font-size: 0.88rem;
+      line-height: 1.2;
+    }
+
+    .district-stats {
+      display: grid;
+      gap: 4px;
+      align-self: end;
+    }
+
+    .mini-meter {
+      display: grid;
+      grid-template-columns: 20px 1fr 24px;
+      gap: 5px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 0.62rem;
+      text-transform: uppercase;
+    }
+
+    .mini-meter .bar {
+      height: 5px;
+    }
+
+    .district-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-height: 18px;
+    }
+
+    .tag {
+      max-width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      padding: 2px 5px;
+      background: rgba(0, 0, 0, 0.25);
+      color: #d7e3e6;
+      font-size: 0.61rem;
+      line-height: 1.1;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tag.red { color: #ffd0d5; border-color: rgba(255, 75, 92, 0.34); }
+    .tag.cyan { color: #c9f8ff; border-color: rgba(103, 232, 255, 0.32); }
+    .tag.amber { color: #ffe0aa; border-color: rgba(255, 191, 105, 0.33); }
+    .tag.green { color: #ceffe1; border-color: rgba(101, 244, 183, 0.31); }
+
+    .district-detail {
+      border-radius: 8px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .district-detail h2,
+    .crisis-detail h2 {
+      margin: 0;
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
+    }
+
+    .district-detail p,
+    .crisis-detail p {
+      margin: 0;
+      color: #c7d7dc;
+      line-height: 1.42;
+      font-size: 0.86rem;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .detail-stat {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 6px;
+      padding: 7px;
+      background: rgba(0, 0, 0, 0.22);
+      min-width: 0;
+    }
+
+    .detail-stat small {
+      display: block;
+      color: var(--muted);
+      font-size: 0.62rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .detail-stat strong {
+      display: block;
+      margin-top: 3px;
+      font-size: 0.92rem;
+      white-space: nowrap;
+    }
+
+    .resource-actions {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .resource-btn {
+      min-height: 54px;
+      padding: 8px;
+      text-align: left;
+      display: grid;
+      gap: 3px;
+    }
+
+    .resource-btn strong {
+      font-size: 0.78rem;
+    }
+
+    .resource-btn span {
+      color: var(--muted);
+      font-size: 0.68rem;
+      line-height: 1.25;
+    }
+
+    .crisis-list {
+      display: grid;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .crisis-btn {
+      --severity: 0.5;
+      padding: 10px;
+      display: grid;
+      gap: 7px;
+      text-align: left;
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, rgba(255, 75, 92, calc(var(--severity) * 0.22)), transparent 46%),
+        rgba(3, 12, 18, 0.72);
+    }
+
+    .crisis-btn.selected {
+      border-color: rgba(103, 232, 255, 0.76);
+      box-shadow: inset 0 0 0 1px rgba(103, 232, 255, 0.16), 0 0 20px rgba(103, 232, 255, 0.12);
+    }
+
+    .crisis-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .crisis-title {
+      font-weight: 820;
+      line-height: 1.25;
+      font-size: 0.86rem;
+    }
+
+    .severity {
+      flex: 0 0 auto;
+      color: var(--amber);
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .crisis-meta {
+      color: var(--muted);
+      font-size: 0.72rem;
+      line-height: 1.3;
+    }
+
+    .crisis-detail {
+      min-height: 0;
+      border-radius: 8px;
+      padding: 12px;
+      display: grid;
+      grid-template-rows: auto auto auto minmax(0, 1fr);
+      gap: 10px;
+      flex: 0 0 auto;
+    }
+
+    .choice-list {
+      display: grid;
+      gap: 8px;
+      min-height: 0;
+      max-height: min(38vh, 260px);
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    .choice-btn {
+      padding: 10px;
+      display: grid;
+      gap: 6px;
+      text-align: left;
+      background:
+        linear-gradient(90deg, rgba(103, 232, 255, 0.07), transparent 50%),
+        rgba(3, 12, 18, 0.78);
+    }
+
+    .choice-btn strong {
+      color: #f2fbfb;
+      font-size: 0.86rem;
+      line-height: 1.25;
+    }
+
+    .choice-btn span {
+      color: #aebec4;
+      font-size: 0.72rem;
+      line-height: 1.3;
+    }
+
+    .choice-cost {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      color: var(--amber);
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .faction-list {
+      display: grid;
+      gap: 9px;
+    }
+
+    .faction {
+      display: grid;
+      gap: 5px;
+    }
+
+    .faction-head {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .faction-head strong {
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.78rem;
+    }
+
+    .faction-feeling {
+      white-space: nowrap;
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .memory-log,
+    .feed-log {
+      display: grid;
+      gap: 7px;
+    }
+
+    .log-line {
+      padding: 7px 8px;
+      border-left: 2px solid rgba(103, 232, 255, 0.38);
+      background: rgba(0, 0, 0, 0.22);
+      color: #c9d7da;
+      font-size: 0.75rem;
+      line-height: 1.35;
+    }
+
+    .log-line.warn {
+      border-left-color: var(--amber);
+    }
+
+    .log-line.danger {
+      border-left-color: var(--red);
+    }
+
+    .log-line.good {
+      border-left-color: var(--mint);
+    }
+
+    .bottombar {
+      position: relative;
+      min-height: 58px;
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    .ticker {
+      min-width: 0;
+      overflow: hidden;
+      color: #dcebed;
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+
+    .ticker span {
+      display: inline-block;
+      padding-left: 100%;
+      animation: ticker 42s linear infinite;
+    }
+
+    @keyframes ticker {
+      from { transform: translateX(0); }
+      to { transform: translateX(-100%); }
+    }
+
+    .bottom-feed {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      min-width: 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      place-items: center;
+      padding: 18px;
+      background: rgba(0, 0, 0, 0.64);
+      backdrop-filter: blur(12px);
+    }
+
+    .modal.show {
+      display: grid;
+    }
+
+    .modal-box {
+      width: min(860px, 100%);
+      border: 1px solid rgba(103, 232, 255, 0.36);
+      border-radius: 8px;
+      background:
+        radial-gradient(circle at 18% 16%, rgba(255, 191, 105, 0.14), transparent 28%),
+        radial-gradient(circle at 82% 24%, rgba(103, 232, 255, 0.12), transparent 30%),
+        linear-gradient(135deg, rgba(103, 232, 255, 0.08), transparent 32%),
+        linear-gradient(315deg, rgba(255, 191, 105, 0.12), transparent 40%),
+        rgba(9, 13, 18, 0.95);
+      box-shadow: 0 26px 90px rgba(0, 0, 0, 0.7);
+      padding: 24px;
+      display: grid;
+      gap: 16px;
+      position: relative;
+      overflow: hidden;
+      box-shadow:
+        0 28px 100px rgba(0, 0, 0, 0.78),
+        0 0 0 1px rgba(255, 255, 255, 0.02),
+        inset 0 0 60px rgba(255, 255, 255, 0.02);
+    }
+
+    .modal-box.compact {
+      width: min(760px, 100%);
+    }
+
+    .modal-box::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(120deg, rgba(255, 255, 255, 0.05), transparent 30% 70%, rgba(255, 255, 255, 0.03));
+      pointer-events: none;
+    }
+
+    .modal-box h1 {
+      margin: 0;
+      font-size: clamp(2rem, 5vw, 4rem);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      line-height: 0.95;
+      text-shadow: 0 0 22px rgba(103, 232, 255, 0.18), 0 0 44px rgba(255, 191, 105, 0.12);
+      font-family: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+    }
+
+    .modal-box p {
+      margin: 0;
+      color: #c6d5d8;
+      line-height: 1.55;
+      font-size: 0.98rem;
+      max-width: 72ch;
+    }
+
+    .title-kicker {
+      color: var(--amber);
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      font-size: 0.72rem;
+      font-weight: 800;
+    }
+
+    .title-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+      gap: 16px;
+      align-items: end;
+      position: relative;
+      z-index: 1;
+    }
+
+    .title-copy {
+      display: grid;
+      gap: 12px;
+    }
+
+    .title-panel {
+      display: grid;
+      gap: 10px;
+      padding: 14px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.03));
+    }
+
+    .title-panel .panel-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      color: #dce9eb;
+      font-size: 0.82rem;
+      line-height: 1.35;
+    }
+
+    .title-panel .panel-row span:first-child {
+      color: #a9bcc1;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      font-size: 0.64rem;
+      white-space: nowrap;
+    }
+
+    .title-panel .panel-row strong {
+      text-align: right;
+      font-weight: 750;
+      min-width: 0;
+    }
+
+    .walkthrough-steps {
+      display: grid;
+      gap: 10px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .walkthrough-step {
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    .walkthrough-step .num {
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(85, 243, 255, 0.16), rgba(255, 168, 88, 0.14));
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 12px rgba(85, 243, 255, 0.28);
+    }
+
+    .walkthrough-step h3 {
+      margin: 0 0 4px;
+      font-size: 0.92rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .walkthrough-step p {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.45;
+      color: #bfd0d4;
+    }
+
+    .walkthrough-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1;
+    }
+
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .leaderboard {
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(0, 0, 0, 0.18);
+      position: relative;
+      z-index: 1;
+    }
+
+    .leaderboard-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      font-size: 0.68rem;
+      color: var(--muted);
+    }
+
+    .leaderboard-list {
+      display: grid;
+      gap: 6px;
+    }
+
+    .leaderboard-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      padding: 8px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 5px;
+      background: rgba(5, 8, 12, 0.55);
+      color: #dbe7ea;
+      font-size: 0.84rem;
+    }
+
+    .leaderboard-row strong {
+      color: #f6fbfb;
+    }
+
+    .leaderboard-empty {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .primary-btn {
+      border: 1px solid rgba(255, 168, 88, 0.58);
+      background: linear-gradient(180deg, rgba(255, 168, 88, 0.28), rgba(255, 79, 216, 0.09)), rgba(3, 12, 18, 0.92);
+      color: #fff8ef;
+      box-shadow: 0 0 30px rgba(255, 168, 88, 0.12);
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      border-color: rgba(255, 168, 88, 0.9);
+      background: linear-gradient(180deg, rgba(255, 168, 88, 0.36), rgba(255, 79, 216, 0.16)), rgba(10, 18, 24, 0.98);
+    }
+
+    .subtitle-line {
+      color: #cfe0e2;
+      font-size: 0.88rem;
+      line-height: 1.45;
+    }
+
+    .toast-stack {
+      position: fixed;
+      z-index: 30;
+      right: 16px;
+      bottom: 82px;
+      width: min(380px, calc(100vw - 32px));
+      display: grid;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-left-color: rgba(255, 191, 105, 0.8);
+      border-radius: 6px;
+      padding: 10px;
+      background: rgba(7, 12, 18, 0.92);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.42);
+      color: #eaf3f4;
+      font-size: 0.78rem;
+      line-height: 1.35;
+      animation: toastIn 220ms ease both;
+    }
+
+    .level-up {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      display: grid;
+      place-items: center;
+      opacity: 0;
+      transform: scale(0.98);
+    }
+
+    .level-up.show {
+      animation: levelBurst 1.2s ease-out both;
+    }
+
+    .level-up .ring {
+      position: absolute;
+      width: min(58vw, 620px);
+      aspect-ratio: 1;
+      border-radius: 50%;
+      border: 2px solid rgba(103, 232, 255, 0.4);
+      box-shadow:
+        0 0 24px rgba(103, 232, 255, 0.18),
+        0 0 80px rgba(255, 191, 105, 0.12),
+        inset 0 0 40px rgba(255, 79, 216, 0.1);
+      animation: ringPulse 1.2s ease-out both;
+    }
+
+    .level-up .card {
+      position: relative;
+      padding: 20px 26px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 191, 105, 0.45);
+      background: rgba(8, 12, 18, 0.92);
+      box-shadow: 0 20px 90px rgba(0, 0, 0, 0.66);
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+    }
+
+    .level-up .label {
+      font-size: 0.72rem;
+      color: var(--amber);
+      margin-bottom: 8px;
+    }
+
+    .level-up .value {
+      font-size: clamp(1.6rem, 4vw, 3.4rem);
+      font-weight: 950;
+      color: #f4fbfb;
+      text-shadow: 0 0 18px rgba(103, 232, 255, 0.35);
+    }
+
+    @keyframes levelBurst {
+      0% { opacity: 0; transform: scale(0.97); }
+      10% { opacity: 1; }
+      28% { transform: scale(1); }
+      100% { opacity: 0; transform: scale(1.03); }
+    }
+
+    @keyframes ringPulse {
+      0% { transform: scale(0.6); opacity: 0; }
+      20% { opacity: 1; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 1180px) {
+      html,
+      body {
+        height: auto;
+        min-height: 100%;
+        overflow: auto;
+      }
+
+      .game {
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+      }
+
+      .topbar {
+        grid-template-columns: minmax(240px, 1fr) auto;
+      }
+
+      .status-strip {
+        grid-column: 1 / -1;
+      }
+
+      .layout {
+        min-height: auto;
+        grid-template-columns: 280px minmax(360px, 1fr);
+        grid-template-areas:
+          "left center"
+          "right right";
+      }
+
+      .left-panel { grid-area: left; }
+      .center-panel { grid-area: center; }
+      .right-panel { grid-area: right; min-height: 560px; }
+    }
+
+    @media (max-width: 840px) {
+      .game {
+        padding: 8px;
+        gap: 8px;
+      }
+
+      .topbar {
+        grid-template-columns: 1fr;
+        align-items: stretch;
+      }
+
+      .top-actions {
+        justify-content: flex-start;
+        min-width: 0;
+      }
+
+      .title-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .status-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "left"
+          "center"
+          "right";
+      }
+
+      .left-panel { min-height: 620px; }
+      .center-panel { min-height: 760px; }
+      .right-panel { min-height: 760px; }
+
+      .district-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .detail-grid,
+      .resource-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .bottombar {
+        grid-template-columns: 1fr;
+      }
+
+      .bottom-feed {
+        justify-content: flex-start;
+      }
+    }
+
+    @media (max-width: 460px) {
+      .district-grid,
+      .detail-grid,
+      .resource-actions,
+      .status-strip {
+        grid-template-columns: 1fr;
+      }
+
+      .brand-title {
+        white-space: normal;
+      }
+
+      .title-panel .panel-row {
+        flex-direction: column;
+      }
+
+      .title-panel .panel-row strong {
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+  <body>
+  <canvas id="cityCanvas" aria-hidden="true"></canvas>
+  <canvas id="effectCanvas" aria-hidden="true"></canvas>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="glitch-wash" aria-hidden="true"></div>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <div class="game">
+    <header class="topbar">
+      <div class="brand-wrap">
+      <div class="brand">
+        <div class="brand-title">Gridfall <span>2035</span></div>
+        <div class="brand-subtitle">Bangalore civic survival desk</div>
+      </div>
+      <div class="ticker"><span id="newsTicker">Emergency mesh booting...</span></div>
+      </div>
+      <div class="status-strip" id="statusStrip"></div>
+      <div class="top-actions">
+        <button class="icon-btn" id="pauseBtn" title="Pause or resume simulation" aria-label="Pause or resume simulation">||</button>
+        <button class="icon-btn" id="audioBtn" title="Toggle generated ambience" aria-label="Toggle generated ambience">A</button>
+        <button class="text-btn" id="saveBtn">Save</button>
+        <button class="text-btn" id="newBtn">New City</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel left-panel">
+        <div class="section-title">Civic Systems <small id="dayClock">Day 1</small></div>
+        <div class="meter-list" id="meterList"></div>
+        <div class="divider"></div>
+        <div class="weather">
+          <div class="weather-row">Weather <strong id="weatherName">Monsoon Static</strong></div>
+          <div class="weather-row">Shift <strong id="dayShift">Night</strong></div>
+          <div class="weather-row">Action Hours <strong id="actionHours">8h</strong></div>
+          <div class="bar warn"><span id="dayProgress" style="--w: 0%"></span></div>
+        </div>
+        <div class="briefing" id="briefing">
+          You coordinate relief, leaks, negotiations, and quiet compromises from an illegal mesh node. Every action shifts trust, stability, faction memory, and the unseen algorithms watching the city.
+        </div>
+        <div class="urgency-panel" id="urgencyPanel"></div>
+        <div class="divider"></div>
+        <div class="section-title">Public Signals <small>live</small></div>
+        <div class="panel-scroll">
+          <div class="feed-log" id="feedLog"></div>
+        </div>
+      </section>
+
+      <section class="panel center-panel">
+        <div class="section-title">District Heat Map <small id="districtCount">0 active</small></div>
+        <div class="district-grid" id="districtGrid"></div>
+        <div class="district-detail" id="districtDetail"></div>
+      </section>
+
+      <section class="panel right-panel">
+        <div class="section-title">Active Emergencies <small id="crisisCount">0 unresolved</small></div>
+        <div class="crisis-list" id="crisisList"></div>
+        <div class="crisis-detail" id="crisisDetail"></div>
+        <div class="divider"></div>
+        <div class="section-title">Faction Pressure <small>memory tracked</small></div>
+        <div class="panel-scroll">
+          <div class="faction-list" id="factionList"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="bottombar">
+      <div class="bottom-feed" id="bottomFeed">No recent decision.</div>
+    </footer>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <div class="level-up" id="levelUpOverlay" aria-hidden="true">
+    <div class="ring"></div>
+    <div class="card">
+      <div class="label">Level Up!</div>
+      <div class="value" id="levelUpValue">Level 2</div>
+    </div>
+  </div>
+
+  <div class="modal show" id="introModal">
+    <div class="modal-box">
+      <div class="title-kicker">Civic survival simulation</div>
+      <div class="title-grid">
+        <div class="title-copy">
+          <h1>Gridfall 2035</h1>
+          <div class="subtitle-line">
+            Survive and govern a collapsing futuristic Bangalore. You act as a
+            community organizer, underground fixer, investigative journalist,
+            local negotiator, and district survival coordinator.
+          </div>
+          <p>
+            Each day brings toxic air, broken water, blackouts, surveillance
+            sweeps, misinformation, unrest, migration, and faction pressure.
+            Your decisions change trust, stability, resources, and the city's
+            memory of you.
+          </p>
+        </div>
+        <div class="title-panel">
+          <div class="panel-row"><span>Core loop</span><strong>Observe, investigate, negotiate, allocate, respond</strong></div>
+          <div class="panel-row"><span>Pressure</span><strong>Balance survival against morality</strong></div>
+          <div class="panel-row"><span>World state</span><strong>Every district reacts and remembers</strong></div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="text-btn primary-btn" id="beginBtn">Start Game</button>
+        <button class="text-btn" id="resumeBtn">Resume Saved City</button>
+      </div>
+      <div class="leaderboard">
+        <div class="leaderboard-head">
+          <span>Public Scores</span>
+          <span id="introLeaderboardStatus">Offline fallback</span>
+        </div>
+        <div class="leaderboard-list" id="introLeaderboardList">
+          <div class="leaderboard-empty">Public scores appear here after the leaderboard endpoint is live.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="walkthroughModal">
+    <div class="modal-box compact">
+      <div class="title-kicker">Before you begin</div>
+      <h1>How to Play</h1>
+      <p>
+        This city runs on tradeoffs. You only have a few action hours each day,
+        and every fix creates a new weakness somewhere else.
+      </p>
+      <div class="walkthrough-steps">
+        <div class="walkthrough-step">
+          <div class="num">1</div>
+          <div>
+            <h3>Read the city first</h3>
+            <p>Watch the meters, district unrest, weather, and public signals before spending actions.</p>
+          </div>
+        </div>
+        <div class="walkthrough-step">
+          <div class="num">2</div>
+          <div>
+            <h3>Choose one crisis to relieve</h3>
+            <p>Water, power, air, clinics, assemblies, and investigations all affect different factions and district memory.</p>
+          </div>
+        </div>
+        <div class="walkthrough-step">
+          <div class="num">3</div>
+          <div>
+            <h3>Expect consequences later</h3>
+            <p>Trust, stability, AI pressure, and unrest all carry forward. Survival is about managing the next collapse, not eliminating it.</p>
+          </div>
+        </div>
+      </div>
+      <div class="walkthrough-footer">
+        <div class="title-panel" style="min-width:min(100%, 420px); flex: 1;">
+          <div class="panel-row"><span>Goal</span><strong>Keep the city functional for as long as possible</strong></div>
+          <div class="panel-row"><span>Failure mode</span><strong>When stability hits zero, the run ends</strong></div>
+        </div>
+        <div class="modal-actions">
+          <button class="text-btn primary-btn" id="walkthroughStartBtn">Begin Run</button>
+          <button class="text-btn" id="walkthroughBackBtn">Back</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="gameOverModal">
+    <div class="modal-box">
+      <h1 id="gameOverTitle">The City Breaks</h1>
+      <p id="gameOverText"></p>
+      <div class="title-panel">
+        <div class="panel-row"><span>Current run</span><strong id="currentRunDays">0 days</strong></div>
+        <div class="panel-row"><span>Best run</span><strong id="bestRunDays">0 days</strong></div>
+      </div>
+      <div class="title-panel">
+        <div class="panel-row"><span>Player name</span><strong>Public leaderboard entry</strong></div>
+        <input id="scoreNameInput" maxlength="24" placeholder="Enter a name" style="width:100%;padding:10px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.12);background:rgba(0,0,0,0.22);color:var(--text);outline:none;">
+      </div>
+      <div class="leaderboard">
+        <div class="leaderboard-head">
+          <span>Public Scores</span>
+          <span id="leaderboardStatus">Offline fallback</span>
+        </div>
+        <div class="leaderboard-list" id="leaderboardList">
+          <div class="leaderboard-empty">Scores will appear here when the Vercel leaderboard endpoint is configured.</div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="text-btn primary-btn" id="submitScoreBtn">Submit Score</button>
+        <button class="text-btn" id="restartBtn">Start Another City</button>
+        <button class="text-btn" id="continueObserveBtn">Observe Ruins</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    "use strict";
+
+    const SAVE_KEY = "namma-grid-2035-save-v1";
+    const HIGH_SCORE_KEY = "namma-grid-2035-high-score-v1";
+    const DAY_SECONDS = 78;
+    const VERSION = 1;
+
+    const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, value));
+    const pick = (items) => items[Math.floor(Math.random() * items.length)];
+    const pct = (value) => `${Math.round(clamp(value))}%`;
+    const id = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+    const districtTemplates = [
+      {
+        id: "shivajinagar",
+        name: "Shivajinagar Commons",
+        archetype: "dense market wards and old civic networks",
+        visible: true,
+        x: 0.44,
+        y: 0.44,
+        water: 58,
+        power: 54,
+        air: 49,
+        unrest: 37,
+        health: 56,
+        transit: 52,
+        community: 72,
+        wealth: 36,
+        surveillance: 41,
+        blackMarket: 34
+      },
+      {
+        id: "whitefield",
+        name: "Whitefield Arcology",
+        archetype: "corporate towers, sealed campuses, private grids",
+        visible: true,
+        x: 0.72,
+        y: 0.42,
+        water: 67,
+        power: 77,
+        air: 64,
+        unrest: 24,
+        health: 67,
+        transit: 48,
+        community: 37,
+        wealth: 78,
+        surveillance: 70,
+        blackMarket: 18
+      },
+      {
+        id: "bellandur",
+        name: "Bellandur Basin",
+        archetype: "flooded apartments, chemical foam, broken lake pumps",
+        visible: true,
+        x: 0.61,
+        y: 0.63,
+        water: 42,
+        power: 48,
+        air: 35,
+        unrest: 43,
+        health: 45,
+        transit: 38,
+        community: 55,
+        wealth: 45,
+        surveillance: 38,
+        blackMarket: 46
+      },
+      {
+        id: "peenya",
+        name: "Peenya Labor Ring",
+        archetype: "shuttered factories and automation-displaced workers",
+        visible: true,
+        x: 0.28,
+        y: 0.35,
+        water: 45,
+        power: 40,
+        air: 41,
+        unrest: 55,
+        health: 48,
+        transit: 47,
+        community: 67,
+        wealth: 25,
+        surveillance: 32,
+        blackMarket: 42
+      },
+      {
+        id: "krmarket",
+        name: "KR Market Floodline",
+        archetype: "wholesale food corridors and monsoon waterlogging",
+        visible: true,
+        x: 0.38,
+        y: 0.58,
+        water: 46,
+        power: 44,
+        air: 43,
+        unrest: 41,
+        health: 51,
+        transit: 42,
+        community: 64,
+        wealth: 31,
+        surveillance: 35,
+        blackMarket: 50
+      },
+      {
+        id: "indiranagar",
+        name: "Indiranagar Enclave",
+        archetype: "night economy, gated smart blocks, rumor markets",
+        visible: false,
+        unlockDay: 4,
+        x: 0.55,
+        y: 0.48,
+        water: 61,
+        power: 69,
+        air: 56,
+        unrest: 29,
+        health: 62,
+        transit: 57,
+        community: 43,
+        wealth: 69,
+        surveillance: 62,
+        blackMarket: 32
+      },
+      {
+        id: "electroniccity",
+        name: "Electronic City Stack",
+        archetype: "server farms, AI contractors, stranded commuters",
+        visible: false,
+        unlockDay: 6,
+        x: 0.54,
+        y: 0.82,
+        water: 54,
+        power: 72,
+        air: 45,
+        unrest: 34,
+        health: 58,
+        transit: 34,
+        community: 39,
+        wealth: 63,
+        surveillance: 67,
+        blackMarket: 24
+      },
+      {
+        id: "hebbal",
+        name: "Hebbal Flyover Camps",
+        archetype: "climate migrants below drone-policed flyovers",
+        visible: false,
+        unlockDay: 8,
+        x: 0.46,
+        y: 0.18,
+        water: 37,
+        power: 33,
+        air: 47,
+        unrest: 58,
+        health: 39,
+        transit: 44,
+        community: 70,
+        wealth: 18,
+        surveillance: 48,
+        blackMarket: 52
+      },
+      {
+        id: "jayanagar",
+        name: "Jayanagar Mutuals",
+        archetype: "resident assemblies, clinics, old parks, ration kitchens",
+        visible: false,
+        unlockDay: 10,
+        x: 0.42,
+        y: 0.71,
+        water: 59,
+        power: 52,
+        air: 57,
+        unrest: 28,
+        health: 66,
+        transit: 55,
+        community: 76,
+        wealth: 48,
+        surveillance: 31,
+        blackMarket: 25
+      }
+    ];
+
+    const factionTemplates = [
+      {
+        id: "corporate",
+        name: "Corporate AI Governance",
+        goal: "keep private infrastructure profitable",
+        influence: 56,
+        affinity: 42,
+        anger: 18,
+        suspicion: 32,
+        color: ["#67e8ff", "#7aa7ff"]
+      },
+      {
+        id: "communities",
+        name: "Local Community Councils",
+        goal: "protect open relief and mutual aid",
+        influence: 48,
+        affinity: 58,
+        anger: 16,
+        suspicion: 25,
+        color: ["#65f4b7", "#67e8ff"]
+      },
+      {
+        id: "labor",
+        name: "Automation-Displaced Labor",
+        goal: "win work guarantees and dignity",
+        influence: 44,
+        affinity: 50,
+        anger: 35,
+        suspicion: 28,
+        color: ["#ffbf69", "#65f4b7"]
+      },
+      {
+        id: "hackers",
+        name: "Underground Mesh Hackers",
+        goal: "break opaque AI control",
+        influence: 36,
+        affinity: 47,
+        anger: 23,
+        suspicion: 50,
+        color: ["#ff4fd8", "#67e8ff"]
+      },
+      {
+        id: "extremists",
+        name: "Political Extremists",
+        goal: "turn crisis into control",
+        influence: 28,
+        affinity: 18,
+        anger: 46,
+        suspicion: 64,
+        color: ["#ff4b5c", "#ff7a3d"]
+      },
+      {
+        id: "media",
+        name: "Fragmented Media Networks",
+        goal: "own the public story",
+        influence: 42,
+        affinity: 45,
+        anger: 20,
+        suspicion: 41,
+        color: ["#ffbf69", "#ff4fd8"]
+      },
+      {
+        id: "aadmin",
+        name: "Autonomous AI Administrators",
+        goal: "optimize order over consent",
+        influence: 52,
+        affinity: 34,
+        anger: 12,
+        suspicion: 58,
+        color: ["#7aa7ff", "#67e8ff"]
+      },
+      {
+        id: "gated",
+        name: "Gated Smart Residents",
+        goal: "preserve private safety and supply",
+        influence: 39,
+        affinity: 36,
+        anger: 22,
+        suspicion: 36,
+        color: ["#ffbf69", "#7aa7ff"]
+      }
+    ];
+
+    const weatherTypes = [
+      { id: "monsoon", name: "Monsoon Failure", rain: 0.82, pollutionShift: -3, transitShift: -5, floodRisk: 11 },
+      { id: "orange", name: "Orange Toxic Sky", rain: 0.12, pollutionShift: 8, transitShift: -2, floodRisk: 0 },
+      { id: "static", name: "Radio Static Heat", rain: 0.24, pollutionShift: 4, transitShift: -1, floodRisk: 2 },
+      { id: "clear", name: "Brief Clean Wind", rain: 0.08, pollutionShift: -6, transitShift: 3, floodRisk: 0 },
+      { id: "storm", name: "Electro-Monsoon", rain: 0.95, pollutionShift: -4, transitShift: -9, floodRisk: 16 }
+    ];
+
+    const crisisCatalog = {
+      waterRiot: {
+        title: "Water riot at {district}",
+        tags: ["water", "unrest"],
+        detail: "A valve-routing rumor sends residents toward tanker depots. Police drones are circling, but the real trigger may be rationing code or a cartel leak.",
+        faction: ["communities", "labor", "extremists"],
+        districtBias: (d) => 100 - d.water + d.unrest,
+        options: [
+          {
+            label: "Negotiate an open water rota",
+            desc: "Put ration lists on a public wall and ask local kitchens to enforce turns.",
+            strategy: "participatory",
+            cost: { time: 2, water: 9 },
+            effect: { trust: 8, stability: 3, ai: -1, ethics: 4, morale: 5, info: 3 },
+            district: { water: 14, unrest: -17, community: 6, blackMarket: -5 },
+            factions: { communities: [8, 4, -2], labor: [5, 3, -1], corporate: [-3, -2, 1], gated: [-4, -3, 2] },
+            memory: "honored open rationing"
+          },
+          {
+            label: "Divert tankers to hospitals under escort",
+            desc: "Save the critical wards first and accept anger from surrounding blocks.",
+            strategy: "triage",
+            cost: { time: 1, water: 13, energy: 3 },
+            effect: { trust: -3, stability: 7, ai: 2, ethics: -1, morale: -1 },
+            district: { water: 8, health: 16, unrest: 7, surveillance: 5 },
+            factions: { communities: [-5, -2, 4], corporate: [4, 3, -1], aadmin: [5, 2, -2], media: [-2, 1, 2] },
+            memory: "triaged hospitals over queues"
+          },
+          {
+            label: "Buy silence from the borewell cartel",
+            desc: "Keep taps running tonight by legitimizing a black-market pipeline.",
+            strategy: "blackMarket",
+            cost: { time: 1, energy: 4 },
+            effect: { trust: 2, stability: 5, ethics: -7, morale: 1, corruption: 8 },
+            district: { water: 18, unrest: -8, blackMarket: 12, community: -3 },
+            factions: { hackers: [-2, 0, 3], extremists: [4, 2, -2], communities: [-6, -2, 4] },
+            memory: "cut a cartel water deal"
+          }
+        ]
+      },
+      aiLeak: {
+        title: "AI propaganda leak in {district}",
+        tags: ["misinformation", "ai"],
+        detail: "A cached civic dashboard shows sentiment scores being nudged toward curfews. Publishing it could restore truth or spark panic.",
+        faction: ["media", "hackers", "aadmin"],
+        districtBias: (d) => d.surveillance + (100 - d.community),
+        options: [
+          {
+            label: "Publish the leak with evidence notes",
+            desc: "Expose manipulation and accept that crowds may surge before the facts settle.",
+            strategy: "expose",
+            cost: { time: 2, energy: 2 },
+            effect: { trust: 7, stability: -5, ai: -6, ethics: 6, info: 9, heat: 7 },
+            district: { unrest: 9, surveillance: -4, community: 5 },
+            factions: { media: [8, 4, -2], hackers: [8, 5, -2], aadmin: [-8, -6, 8], corporate: [-6, -5, 6] },
+            memory: "exposed algorithmic propaganda"
+          },
+          {
+            label: "Trade the files for quiet resource access",
+            desc: "Use the proof as leverage with administrators instead of telling the public.",
+            strategy: "backchannel",
+            cost: { time: 1 },
+            effect: { trust: -4, stability: 8, ai: 5, ethics: -6, energy: 9, water: 6, heat: -2 },
+            district: { power: 10, water: 8, unrest: -6, surveillance: 6 },
+            factions: { aadmin: [7, 3, -3], corporate: [5, 2, -2], media: [-8, -4, 6], hackers: [-7, -3, 5] },
+            memory: "buried a propaganda leak"
+          },
+          {
+            label: "Seed a counter-narrative through mesh radio",
+            desc: "Blur the leak into street-level testimony without naming sources.",
+            strategy: "counterInfo",
+            cost: { time: 1, energy: 4 },
+            effect: { trust: 4, stability: 1, ai: -3, ethics: 2, info: 5, heat: 3 },
+            district: { unrest: -3, community: 4, surveillance: -2 },
+            factions: { hackers: [6, 5, -2], media: [3, 2, 0], aadmin: [-4, -3, 4] },
+            memory: "ran a mesh counter-narrative"
+          }
+        ]
+      },
+      oxygenShortage: {
+        title: "Oxygen queue collapse in {district}",
+        tags: ["air", "health"],
+        detail: "Portable concentrators are failing under brownouts while private oxygen vaults sit behind biometric gates.",
+        faction: ["gated", "communities", "corporate"],
+        districtBias: (d) => 100 - d.air + (100 - d.health),
+        options: [
+          {
+            label: "Open a public filtration clinic",
+            desc: "Spend scarce oxygen and power on a visible, fair-access clinic.",
+            strategy: "relief",
+            cost: { time: 2, oxygen: 12, energy: 7 },
+            effect: { trust: 9, stability: 3, ethics: 5, morale: 7 },
+            district: { air: 17, health: 15, unrest: -9, community: 4 },
+            factions: { communities: [8, 5, -2], labor: [5, 3, -1], gated: [-5, -2, 4] },
+            memory: "opened public filtration"
+          },
+          {
+            label: "Seize sealed oxygen from gated storage",
+            desc: "Break biometric locks and risk retaliation from private security.",
+            strategy: "expropriate",
+            cost: { time: 2, heat: 5 },
+            effect: { trust: 5, stability: -4, ethics: 2, oxygen: 10, heat: 8 },
+            district: { air: 12, health: 10, unrest: -4, surveillance: 8 },
+            factions: { gated: [-13, -8, 12], corporate: [-9, -6, 8], communities: [9, 6, -3], extremists: [5, 4, -1] },
+            memory: "seized private oxygen"
+          },
+          {
+            label: "Prioritize children and dialysis wards",
+            desc: "Use triage lists that save lives while leaving many adults outside.",
+            strategy: "triage",
+            cost: { time: 1, oxygen: 8 },
+            effect: { trust: 1, stability: 5, ethics: 1, morale: -2 },
+            district: { health: 18, unrest: 5, air: 7 },
+            factions: { media: [4, 3, -1], communities: [-2, 1, 3], aadmin: [3, 2, -1] },
+            memory: "triaged oxygen access"
+          }
+        ]
+      },
+      blackout: {
+        title: "Grid blackout across {district}",
+        tags: ["energy", "transport"],
+        detail: "Transformer relays trip in waves. Elevators stall, insulin fridges warm, and black-market battery sellers triple prices.",
+        faction: ["corporate", "hackers", "labor"],
+        districtBias: (d) => 100 - d.power + d.blackMarket,
+        options: [
+          {
+            label: "Route community microgrids",
+            desc: "Let local engineers rebalance batteries by consent.",
+            strategy: "participatory",
+            cost: { time: 2, energy: 10 },
+            effect: { trust: 6, stability: 4, ethics: 4, ai: -1 },
+            district: { power: 20, unrest: -7, community: 6, blackMarket: -5 },
+            factions: { communities: [7, 5, -2], labor: [6, 4, -1], corporate: [-4, -2, 3] },
+            memory: "routed community microgrids"
+          },
+          {
+            label: "Accept corporate load-shedding terms",
+            desc: "Restore power fast by letting towers and hospitals take priority.",
+            strategy: "corporate",
+            cost: { time: 1 },
+            effect: { trust: -5, stability: 9, ai: 3, ethics: -4, energy: 12 },
+            district: { power: 16, unrest: 4, surveillance: 4 },
+            factions: { corporate: [9, 4, -3], gated: [5, 3, -1], communities: [-7, -3, 5], labor: [-4, -2, 3] },
+            memory: "accepted corporate load-shedding"
+          },
+          {
+            label: "Let hackers spoof grid demand",
+            desc: "Trick routing systems long enough to power homes, risking a later audit.",
+            strategy: "hack",
+            cost: { time: 1, heat: 4 },
+            effect: { trust: 4, stability: 2, ai: -2, ethics: -1, heat: 6 },
+            district: { power: 18, blackMarket: -4, surveillance: 7 },
+            factions: { hackers: [10, 6, -3], aadmin: [-8, -5, 8], corporate: [-6, -4, 6] },
+            memory: "spoofed grid demand"
+          }
+        ]
+      },
+      transportStrike: {
+        title: "Transport strike blocks {district}",
+        tags: ["labor", "transport"],
+        detail: "Autonomous buses replace drivers while metro gates fail. Food, medicine, and commuters pile up on arterial roads.",
+        faction: ["labor", "corporate", "communities"],
+        districtBias: (d) => 100 - d.transit + d.unrest,
+        options: [
+          {
+            label: "Broker worker guarantees",
+            desc: "Promise retraining seats and immediate relief stipends before routes reopen.",
+            strategy: "negotiation",
+            cost: { time: 2, energy: 4, water: 3 },
+            effect: { trust: 7, stability: 3, ethics: 5, morale: 5 },
+            district: { transit: 17, unrest: -13, community: 3 },
+            factions: { labor: [12, 8, -5], communities: [5, 4, -1], corporate: [-6, -3, 4] },
+            memory: "brokered worker guarantees"
+          },
+          {
+            label: "Deploy autonomous shuttles under curfew",
+            desc: "Move supplies using AI fleets and restrict street gatherings.",
+            strategy: "surveillance",
+            cost: { time: 1, energy: 8 },
+            effect: { trust: -7, stability: 9, ai: 7, ethics: -6, heat: 4 },
+            district: { transit: 22, unrest: 6, surveillance: 12 },
+            factions: { aadmin: [9, 5, -3], corporate: [7, 3, -2], labor: [-12, -8, 10], communities: [-5, -3, 5] },
+            memory: "deployed curfew shuttles"
+          },
+          {
+            label: "Open foot corridors and cycle convoys",
+            desc: "Use volunteers, clinics, and schools as safe movement nodes.",
+            strategy: "mutualAid",
+            cost: { time: 2, water: 4 },
+            effect: { trust: 6, stability: 1, ethics: 4, morale: 6 },
+            district: { transit: 12, unrest: -7, health: 4, community: 7 },
+            factions: { communities: [8, 6, -2], labor: [4, 4, -1], gated: [-3, -2, 2] },
+            memory: "opened foot corridors"
+          }
+        ]
+      },
+      droneSweep: {
+        title: "Surveillance drone sweep over {district}",
+        tags: ["surveillance", "unrest"],
+        detail: "Autonomous drones flag gatherings as riot precursors. Residents ask whether you will jam the sweep or use it to stop violence.",
+        faction: ["aadmin", "hackers", "communities"],
+        districtBias: (d) => d.surveillance + d.unrest,
+        options: [
+          {
+            label: "Jam the drones for one hour",
+            desc: "Give organizers privacy, but violent actors may also move unseen.",
+            strategy: "hack",
+            cost: { time: 1, energy: 5, heat: 5 },
+            effect: { trust: 6, stability: -3, ai: -5, ethics: 4, heat: 8 },
+            district: { surveillance: -14, community: 6, unrest: 4 },
+            factions: { hackers: [10, 6, -3], communities: [6, 4, -2], aadmin: [-11, -7, 12] },
+            memory: "jammed surveillance drones"
+          },
+          {
+            label: "Use drone feeds to prevent arson",
+            desc: "Accept algorithmic policing to intercept suspected accelerants.",
+            strategy: "surveillance",
+            cost: { time: 1 },
+            effect: { trust: -5, stability: 8, ai: 8, ethics: -6, heat: -2 },
+            district: { unrest: -12, surveillance: 14, blackMarket: -4 },
+            factions: { aadmin: [10, 6, -4], corporate: [4, 3, -1], communities: [-8, -5, 8], hackers: [-7, -4, 7] },
+            memory: "used drone policing"
+          },
+          {
+            label: "Broadcast legal observers",
+            desc: "Invite media, lawyers, and residents to record both drones and crowds.",
+            strategy: "transparency",
+            cost: { time: 2, energy: 3 },
+            effect: { trust: 5, stability: 2, ai: -1, ethics: 5, info: 4 },
+            district: { unrest: -5, surveillance: -4, community: 4 },
+            factions: { media: [8, 5, -2], communities: [5, 3, -1], aadmin: [-4, -2, 4] },
+            memory: "broadcast legal observers"
+          }
+        ]
+      },
+      cyberAttack: {
+        title: "Cyber attack hits ration ledgers in {district}",
+        tags: ["cyber", "misinformation"],
+        detail: "Ration identities scramble. Some say hackers are correcting caste and class bias; others say extremists are deleting opponents.",
+        faction: ["hackers", "media", "extremists"],
+        districtBias: (d) => d.blackMarket + (100 - d.community),
+        options: [
+          {
+            label: "Freeze ledgers and hand-audit claims",
+            desc: "Slow distribution to rebuild legitimacy with human witnesses.",
+            strategy: "audit",
+            cost: { time: 2, water: 4, energy: 4 },
+            effect: { trust: 7, stability: -2, ethics: 6, info: 7 },
+            district: { unrest: 2, community: 6, blackMarket: -6 },
+            factions: { communities: [7, 4, -2], media: [5, 3, -1], aadmin: [-3, -2, 4] },
+            memory: "hand-audited ration ledgers"
+          },
+          {
+            label: "Let AI reconstruct identities",
+            desc: "Restore delivery fast while accepting opaque error correction.",
+            strategy: "aiReliance",
+            cost: { time: 1, energy: 5 },
+            effect: { trust: -6, stability: 8, ai: 7, ethics: -5, info: -2 },
+            district: { unrest: -5, surveillance: 7 },
+            factions: { aadmin: [9, 4, -3], corporate: [4, 2, -1], hackers: [-8, -4, 8], communities: [-5, -2, 4] },
+            memory: "let AI rebuild ration identities"
+          },
+          {
+            label: "Invite mesh hackers into a public fix",
+            desc: "Open the logs and give hackers civic cover if they repair the damage.",
+            strategy: "hack",
+            cost: { time: 2, heat: 4 },
+            effect: { trust: 5, stability: 3, ai: -4, ethics: 3, info: 6, heat: 6 },
+            district: { unrest: -5, community: 5, surveillance: 4 },
+            factions: { hackers: [12, 8, -4], media: [4, 3, -1], aadmin: [-9, -6, 9] },
+            memory: "made hackers public repairers"
+          }
+        ]
+      },
+      migration: {
+        title: "Climate migration surge reaches {district}",
+        tags: ["migration", "health"],
+        detail: "Families displaced from flooded outskirts arrive under flyovers. Residents fear shortages; volunteers ask for shelter authority.",
+        faction: ["communities", "gated", "extremists"],
+        districtBias: (d) => d.community + (100 - d.water) + d.unrest,
+        options: [
+          {
+            label: "Open schools as night shelters",
+            desc: "Make public buildings relief nodes and ask nearby residents to share services.",
+            strategy: "relief",
+            cost: { time: 2, water: 8, energy: 6 },
+            effect: { trust: 8, stability: 1, ethics: 7, morale: 6 },
+            district: { unrest: -5, health: 7, community: 8, water: -4 },
+            factions: { communities: [9, 7, -3], labor: [5, 4, -1], gated: [-6, -3, 5], extremists: [-5, -2, 4] },
+            memory: "opened schools to migrants"
+          },
+          {
+            label: "Redirect migrants to peripheral camps",
+            desc: "Reduce visible pressure by moving families to cheaper, less serviced land.",
+            strategy: "containment",
+            cost: { time: 1, energy: 4 },
+            effect: { trust: -8, stability: 8, ethics: -9, ai: 3 },
+            district: { unrest: -9, surveillance: 5, community: -5 },
+            factions: { gated: [9, 5, -2], corporate: [4, 2, -1], communities: [-10, -6, 8], extremists: [6, 4, -1] },
+            memory: "redirected migrants to camps"
+          },
+          {
+            label: "Negotiate host-family stipends",
+            desc: "Trade small resource guarantees for shared rooms and kitchens.",
+            strategy: "negotiation",
+            cost: { time: 2, water: 5, energy: 3 },
+            effect: { trust: 6, stability: 3, ethics: 5 },
+            district: { unrest: -10, community: 6, health: 4 },
+            factions: { communities: [7, 5, -2], labor: [4, 3, -1], gated: [-3, -1, 2] },
+            memory: "negotiated host-family stipends"
+          }
+        ]
+      },
+      flood: {
+        title: "Monsoon flood traps {district}",
+        tags: ["flood", "transport"],
+        detail: "Rainwater carries battery acid through underpasses. Metro exits close and residents climb to skywalks for dry ground.",
+        faction: ["communities", "corporate", "media"],
+        districtBias: (d) => 100 - d.transit + (100 - d.health),
+        options: [
+          {
+            label: "Run boat and tractor corridors",
+            desc: "Move food and medicine through local drivers who know the streets.",
+            strategy: "mutualAid",
+            cost: { time: 2, energy: 8, water: 2 },
+            effect: { trust: 7, stability: 3, ethics: 5, morale: 5 },
+            district: { transit: 16, health: 8, unrest: -7, community: 6 },
+            factions: { communities: [8, 6, -2], labor: [5, 4, -1], corporate: [-3, -2, 2] },
+            memory: "ran flood corridors"
+          },
+          {
+            label: "Drain corporate basements first",
+            desc: "Get private pumps in exchange for prioritizing data centers and tower basements.",
+            strategy: "corporate",
+            cost: { time: 1 },
+            effect: { trust: -7, stability: 7, ethics: -7, energy: 6 },
+            district: { transit: 10, unrest: 7, power: 6 },
+            factions: { corporate: [10, 5, -3], gated: [5, 3, -1], communities: [-9, -5, 7], media: [-4, -2, 5] },
+            memory: "drained corporate basements first"
+          },
+          {
+            label: "Issue evacuation truth map",
+            desc: "Publish which roads are lethal, including official routes still marked green.",
+            strategy: "transparency",
+            cost: { time: 1, energy: 3 },
+            effect: { trust: 5, stability: 1, ethics: 5, info: 5, ai: -2 },
+            district: { transit: 8, unrest: -4, health: 6 },
+            factions: { media: [7, 5, -2], communities: [4, 3, -1], aadmin: [-5, -3, 5] },
+            memory: "published evacuation truth map"
+          }
+        ]
+      },
+      blackMarket: {
+        title: "Black market utility auction in {district}",
+        tags: ["black market", "resources"],
+        detail: "Oxygen, water, and battery slots are being auctioned in encrypted alleys. The sellers know official systems are too slow.",
+        faction: ["extremists", "hackers", "communities"],
+        districtBias: (d) => d.blackMarket + (100 - d.water) + (100 - d.power),
+        options: [
+          {
+            label: "Raid the auction and redistribute supplies",
+            desc: "Break the auction, but expect retaliation and hoarding elsewhere.",
+            strategy: "crackdown",
+            cost: { time: 2, heat: 5 },
+            effect: { trust: 4, stability: 2, ethics: 2, heat: 8, water: 4, oxygen: 4, energy: 4 },
+            district: { blackMarket: -16, unrest: 5, surveillance: 7 },
+            factions: { extremists: [-8, -4, 9], communities: [5, 4, -1], hackers: [-3, -1, 4] },
+            memory: "raided a utility auction"
+          },
+          {
+            label: "License the sellers as emergency vendors",
+            desc: "Bring them into daylight with price caps that may not hold.",
+            strategy: "compromise",
+            cost: { time: 1 },
+            effect: { trust: -1, stability: 5, ethics: -3, corruption: 5 },
+            district: { blackMarket: 2, water: 8, power: 8, air: 7, unrest: -6 },
+            factions: { communities: [-3, 1, 3], extremists: [5, 3, -1], corporate: [2, 1, 0] },
+            memory: "licensed black-market vendors"
+          },
+          {
+            label: "Undercut prices with a public cache",
+            desc: "Release scarce reserves to collapse the auction price tonight.",
+            strategy: "relief",
+            cost: { time: 1, water: 8, energy: 8, oxygen: 8 },
+            effect: { trust: 7, stability: 3, ethics: 5 },
+            district: { blackMarket: -12, unrest: -7, community: 4, water: 6, power: 6, air: 6 },
+            factions: { communities: [7, 5, -2], extremists: [-6, -3, 6], gated: [-3, -1, 2] },
+            memory: "undercut utility auctions"
+          }
+        ]
+      },
+      extremistRally: {
+        title: "Extremist rally surges through {district}",
+        tags: ["unrest", "misinformation"],
+        detail: "A demagogue blames migrants, unions, and clinics for scarcity. Their feed is boosted by anonymous ad credits.",
+        faction: ["extremists", "media", "communities"],
+        districtBias: (d) => d.unrest + (100 - d.community),
+        options: [
+          {
+            label: "Host a public grief assembly",
+            desc: "Give residents a place to rage without letting the rally define the enemy.",
+            strategy: "participatory",
+            cost: { time: 2, water: 3 },
+            effect: { trust: 7, stability: 2, ethics: 6, morale: 5, info: 3 },
+            district: { unrest: -12, community: 8 },
+            factions: { communities: [8, 6, -2], extremists: [-8, -4, 8], media: [4, 3, -1] },
+            memory: "hosted a grief assembly"
+          },
+          {
+            label: "Cut network access around the rally",
+            desc: "Stop live recruitment at the cost of collective speech.",
+            strategy: "censorship",
+            cost: { time: 1, energy: 3 },
+            effect: { trust: -6, stability: 8, ai: 4, ethics: -7, info: -4 },
+            district: { unrest: -10, surveillance: 9, community: -4 },
+            factions: { aadmin: [5, 3, -1], extremists: [-5, -2, 7], media: [-8, -5, 7], hackers: [-5, -3, 5] },
+            memory: "cut public network access"
+          },
+          {
+            label: "Expose the ad-credit trail",
+            desc: "Investigate the money behind the rally and publish the names.",
+            strategy: "expose",
+            cost: { time: 2, energy: 4 },
+            effect: { trust: 5, stability: -2, ai: -2, ethics: 6, info: 8, heat: 5 },
+            district: { unrest: 1, community: 3 },
+            factions: { media: [8, 6, -2], hackers: [5, 4, -1], extremists: [-10, -6, 12], corporate: [-4, -2, 5] },
+            memory: "exposed extremist financing"
+          }
+        ]
+      }
+    };
+
+    const resourceActions = [
+      {
+        id: "water",
+        label: "Send Water Convoy",
+        desc: "Costs 8 water, 1 hour. Lowers unrest but creates favoritism memory.",
+        cost: { time: 1, water: 8 },
+        apply: (d) => {
+          applyGlobal({ trust: 2, morale: 1 });
+          applyDistrict(d, { water: 16, unrest: -6, community: 2 });
+          factionDelta("communities", 3, 2, -1);
+          districtRemember(d, "received water convoy");
+          strategyUsed("relief", d, "sent water convoy");
+        }
+      },
+      {
+        id: "power",
+        label: "Route Microgrid",
+        desc: "Costs 8 energy, 1 hour. Stabilizes power and clinics.",
+        cost: { time: 1, energy: 8 },
+        apply: (d) => {
+          applyGlobal({ trust: 1, stability: 1 });
+          applyDistrict(d, { power: 15, health: 4, unrest: -3 });
+          factionDelta("labor", 2, 2, -1);
+          districtRemember(d, "received microgrid routing");
+          strategyUsed("relief", d, "routed a microgrid");
+        }
+      },
+      {
+        id: "filter",
+        label: "Open Air Clinic",
+        desc: "Costs 6 oxygen, 4 energy, 1 hour. Reduces toxic exposure.",
+        cost: { time: 1, oxygen: 6, energy: 4 },
+        apply: (d) => {
+          applyGlobal({ trust: 2, ethics: 1 });
+          applyDistrict(d, { air: 13, health: 7, unrest: -3 });
+          factionDelta("communities", 3, 2, -1);
+          districtRemember(d, "received an air clinic");
+          strategyUsed("relief", d, "opened an air clinic");
+        }
+      },
+      {
+        id: "assembly",
+        label: "Hold Assembly",
+        desc: "Costs 1 hour. Builds trust, but slows emergency response.",
+        cost: { time: 1 },
+        apply: (d) => {
+          applyGlobal({ trust: 3, stability: -1, ethics: 2, info: 2, morale: 2 });
+          applyDistrict(d, { unrest: -8, community: 7 });
+          factionDelta("communities", 5, 4, -2);
+          factionDelta("aadmin", -2, -1, 3);
+          districtRemember(d, "held a public assembly");
+          strategyUsed("participatory", d, "held a public assembly");
+        }
+      },
+      {
+        id: "curfew",
+        label: "Authorize Drone Curfew",
+        desc: "Costs 1 hour. Raises stability and AI power, damages trust.",
+        cost: { time: 1 },
+        apply: (d) => {
+          applyGlobal({ trust: -6, stability: 7, ai: 5, ethics: -6, heat: -2 });
+          applyDistrict(d, { unrest: -12, surveillance: 12, community: -4 });
+          factionDelta("aadmin", 7, 5, -3);
+          factionDelta("communities", -8, -5, 7);
+          factionDelta("hackers", -5, -3, 5);
+          districtRemember(d, "put under drone curfew");
+          strategyUsed("surveillance", d, "authorized a drone curfew");
+        }
+      },
+      {
+        id: "investigate",
+        label: "Investigate Quietly",
+        desc: "Costs 1 hour, raises information integrity and reveals risks.",
+        cost: { time: 1 },
+        apply: (d) => {
+          applyGlobal({ trust: 1, info: 5, heat: 2 });
+          applyDistrict(d, { community: 2, blackMarket: -2 });
+          factionDelta("media", 3, 3, -1);
+          districtRemember(d, "was quietly investigated");
+          revealDistrict(d);
+          strategyUsed("investigate", d, "investigated district networks");
+        }
+      }
+    ];
+
+    let state = null;
+    let selectedDistrictId = null;
+    let selectedCrisisId = null;
+    let paused = false;
+    let gameOver = false;
+    let walkthroughPending = false;
+    let lastFrame = performance.now();
+    let autosaveTimer = 0;
+    let ambient = null;
+    let sfxContext = null;
+
+    const elements = {
+      statusStrip: document.getElementById("statusStrip"),
+      meterList: document.getElementById("meterList"),
+      dayClock: document.getElementById("dayClock"),
+      weatherName: document.getElementById("weatherName"),
+      dayShift: document.getElementById("dayShift"),
+      actionHours: document.getElementById("actionHours"),
+      dayProgress: document.getElementById("dayProgress"),
+      feedLog: document.getElementById("feedLog"),
+      urgencyPanel: document.getElementById("urgencyPanel"),
+      levelUpOverlay: document.getElementById("levelUpOverlay"),
+      levelUpValue: document.getElementById("levelUpValue"),
+      districtGrid: document.getElementById("districtGrid"),
+      districtCount: document.getElementById("districtCount"),
+      districtDetail: document.getElementById("districtDetail"),
+      crisisList: document.getElementById("crisisList"),
+      crisisCount: document.getElementById("crisisCount"),
+      crisisDetail: document.getElementById("crisisDetail"),
+      factionList: document.getElementById("factionList"),
+      newsTicker: document.getElementById("newsTicker"),
+      bottomFeed: document.getElementById("bottomFeed"),
+      pauseBtn: document.getElementById("pauseBtn"),
+      audioBtn: document.getElementById("audioBtn"),
+      saveBtn: document.getElementById("saveBtn"),
+      newBtn: document.getElementById("newBtn"),
+      beginBtn: document.getElementById("beginBtn"),
+      resumeBtn: document.getElementById("resumeBtn"),
+      introModal: document.getElementById("introModal"),
+      walkthroughModal: document.getElementById("walkthroughModal"),
+      walkthroughStartBtn: document.getElementById("walkthroughStartBtn"),
+      walkthroughBackBtn: document.getElementById("walkthroughBackBtn"),
+      gameOverModal: document.getElementById("gameOverModal"),
+      gameOverTitle: document.getElementById("gameOverTitle"),
+      gameOverText: document.getElementById("gameOverText"),
+      currentRunDays: document.getElementById("currentRunDays"),
+      bestRunDays: document.getElementById("bestRunDays"),
+      scoreNameInput: document.getElementById("scoreNameInput"),
+      submitScoreBtn: document.getElementById("submitScoreBtn"),
+      leaderboardStatus: document.getElementById("leaderboardStatus"),
+      leaderboardList: document.getElementById("leaderboardList"),
+      introLeaderboardStatus: document.getElementById("introLeaderboardStatus"),
+      introLeaderboardList: document.getElementById("introLeaderboardList"),
+      restartBtn: document.getElementById("restartBtn"),
+      continueObserveBtn: document.getElementById("continueObserveBtn"),
+      toastStack: document.getElementById("toastStack")
+    };
+
+    function createNewState() {
+      const districts = districtTemplates.map((template) => ({
+        ...template,
+        promises: 0,
+        neglect: 0,
+        revealed: false,
+        memories: [],
+        status: []
+      }));
+
+      const factions = factionTemplates.map((template) => ({
+        ...template,
+        memory: [],
+        allies: [],
+        betrayals: 0
+      }));
+
+      return {
+        version: VERSION,
+        day: 1,
+        clock: 0.18,
+        actionHours: 8,
+        trust: 54,
+        stability: 49,
+        ai: 48,
+        pollution: 58,
+        water: 64,
+        energy: 61,
+        oxygen: 52,
+        morale: 50,
+        info: 48,
+        ethics: 52,
+        heat: 30,
+        corruption: 34,
+        paranoia: 38,
+        solidarity: 50,
+        migration: 24,
+        infrastructure: 62,
+        level: 1,
+        xp: 0,
+        nextLevelXp: 60,
+        weather: pick(weatherTypes).id,
+        weatherIntensity: 0.45,
+        districts,
+        factions,
+        activeCrises: [],
+        resolvedCount: 0,
+        strategy: {},
+        promises: {},
+        news: [
+          "Mesh bulletin: autonomous administrators deny ration bias while queues lengthen.",
+          "Citizen feed: rainwater smells of battery acid near Bellandur underpass.",
+          "Labor channel: factories dark, automation contracts still paid in full."
+        ],
+        feed: [
+          { text: "The illegal civic desk is online. People are already forwarding emergencies.", tone: "warn" },
+          { text: "Rumor density is above safe limits. Verify before amplifying.", tone: "danger" }
+        ],
+        lastDecision: "No recent decision.",
+        aiNotice: 0,
+        gameOverReason: null
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || parsed.version !== VERSION) return null;
+        return repairState(parsed);
+      } catch (error) {
+        console.warn("Could not load save", error);
+        return null;
+      }
+    }
+
+    function loadHighScore() {
+      const raw = localStorage.getItem(HIGH_SCORE_KEY);
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+    }
+
+    function saveHighScore(days) {
+      const currentBest = loadHighScore();
+      if (days > currentBest) {
+        localStorage.setItem(HIGH_SCORE_KEY, String(days));
+        return days;
+      }
+      return currentBest;
+    }
+
+    async function fetchLeaderboard() {
+      try {
+        const response = await fetch("/api/leaderboard", { headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        return Array.isArray(data?.scores) ? data.scores : [];
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function submitScore(payload) {
+      try {
+        const response = await fetch("/api/score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await response.json();
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function loadLeaderboardIntoView() {
+      const entries = await fetchLeaderboard();
+      renderLeaderboard(entries);
+    }
+
+    function renderLeaderboard(entries) {
+      if (!entries || !entries.length) {
+        elements.leaderboardStatus.textContent = "Local fallback";
+        elements.introLeaderboardStatus.textContent = "Local fallback";
+        elements.leaderboardList.innerHTML = `<div class="leaderboard-empty">No public scores yet. Deploy the Vercel API route to populate this list.</div>`;
+        elements.introLeaderboardList.innerHTML = `<div class="leaderboard-empty">No public scores yet. Deploy the Vercel API route to populate this list.</div>`;
+        return;
+      }
+      elements.leaderboardStatus.textContent = "Live public scores";
+      elements.introLeaderboardStatus.textContent = "Live public scores";
+      elements.leaderboardList.innerHTML = entries.slice(0, 10).map((entry, index) => `
+        <div class="leaderboard-row">
+          <div><strong>#${index + 1} ${escapeHtml(entry.name || "Anonymous")}</strong></div>
+          <div>${Math.round(entry.days || 0)} days</div>
+        </div>
+      `).join("");
+      elements.introLeaderboardList.innerHTML = entries.slice(0, 10).map((entry, index) => `
+        <div class="leaderboard-row">
+          <div><strong>#${index + 1} ${escapeHtml(entry.name || "Anonymous")}</strong></div>
+          <div>${Math.round(entry.days || 0)} days</div>
+        </div>
+      `).join("");
+    }
+
+    function repairState(saved) {
+      const fresh = createNewState();
+      const merged = { ...fresh, ...saved };
+      merged.districts = districtTemplates.map((template) => ({
+        ...template,
+        ...(saved.districts || []).find((d) => d.id === template.id),
+        memories: ((saved.districts || []).find((d) => d.id === template.id)?.memories || []).slice(-8),
+        status: ((saved.districts || []).find((d) => d.id === template.id)?.status || []).slice(-4)
+      }));
+      merged.factions = factionTemplates.map((template) => ({
+        ...template,
+        ...(saved.factions || []).find((f) => f.id === template.id),
+        memory: ((saved.factions || []).find((f) => f.id === template.id)?.memory || []).slice(-8)
+      }));
+      merged.activeCrises = (saved.activeCrises || []).filter((crisis) => crisis && crisis.type && crisisCatalog[crisis.type]);
+      merged.news = (saved.news || fresh.news).slice(-10);
+      merged.feed = (saved.feed || fresh.feed).slice(-12);
+      return merged;
+    }
+
+    function saveState(showToast = false) {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        if (showToast) toast("City state saved to this browser.", "good");
+      } catch (error) {
+        toast("Save failed. Browser storage may be blocked.", "danger");
+      }
+    }
+
+    function visibleDistricts() {
+      return state.districts.filter((district) => district.visible);
+    }
+
+    function getDistrict(idValue = selectedDistrictId) {
+      return state.districts.find((district) => district.id === idValue) || visibleDistricts()[0];
+    }
+
+    function getFaction(factionId) {
+      return state.factions.find((faction) => faction.id === factionId);
+    }
+
+    function getWeather() {
+      return weatherTypes.find((weather) => weather.id === state.weather) || weatherTypes[0];
+    }
+
+    function applyGlobal(delta) {
+      if (!delta) return;
+      if (delta.trust) state.trust = clamp(state.trust + delta.trust);
+      if (delta.stability) state.stability = clamp(state.stability + delta.stability);
+      if (delta.ai) state.ai = clamp(state.ai + delta.ai);
+      if (delta.pollution) state.pollution = clamp(state.pollution + delta.pollution);
+      if (delta.water) state.water = clamp(state.water + delta.water, 0, 130);
+      if (delta.energy) state.energy = clamp(state.energy + delta.energy, 0, 130);
+      if (delta.oxygen) state.oxygen = clamp(state.oxygen + delta.oxygen, 0, 130);
+      if (delta.morale) state.morale = clamp(state.morale + delta.morale);
+      if (delta.info) state.info = clamp(state.info + delta.info);
+      if (delta.ethics) state.ethics = clamp(state.ethics + delta.ethics);
+      if (delta.heat) state.heat = clamp(state.heat + delta.heat);
+      if (delta.corruption) state.corruption = clamp(state.corruption + delta.corruption);
+      if (delta.paranoia) state.paranoia = clamp(state.paranoia + delta.paranoia);
+      if (delta.solidarity) state.solidarity = clamp(state.solidarity + delta.solidarity);
+      if (delta.migration) state.migration = clamp(state.migration + delta.migration);
+      if (delta.infrastructure) state.infrastructure = clamp(state.infrastructure + delta.infrastructure);
+    }
+
+    function difficultyFactor() {
+      return 1 + Math.max(0, (state.level - 1) * 0.12);
+    }
+
+    function gainXp(amount, source = "") {
+      const gained = Math.max(0, amount);
+      state.xp += gained;
+      triggerBurst(gained, window.innerWidth * 0.5, window.innerHeight * 0.34);
+      if (gained > 0) playSfx("success", gained);
+      while (state.xp >= state.nextLevelXp) {
+        state.xp -= state.nextLevelXp;
+        state.level += 1;
+        state.nextLevelXp = Math.round(state.nextLevelXp * 1.18 + 16);
+        onLevelUp(source || "The city escalates.");
+      }
+    }
+
+    function districtCenter(district) {
+      return {
+        x: (district?.x || 0.5) * window.innerWidth,
+        y: (district?.y || 0.5) * window.innerHeight
+      };
+    }
+
+    function onLevelUp(source) {
+      state.stability = clamp(state.stability - 3);
+      state.ai = clamp(state.ai + 4);
+      state.paranoia = clamp(state.paranoia + 3);
+      state.heat = clamp(state.heat + 5);
+      triggerBurst(24, window.innerWidth * 0.5, window.innerHeight * 0.24, ["#ffbf69", "#67e8ff", "#65f4b7"]);
+      elements.levelUpValue.textContent = `Level ${state.level}`;
+      elements.levelUpOverlay.classList.remove("show");
+      void elements.levelUpOverlay.offsetWidth;
+      elements.levelUpOverlay.classList.add("show");
+      toast(`${source} Level ${state.level} reached. The city gets harsher.`, "warn");
+      addFeed(`Level ${state.level}: escalation accelerates. Crisis density increases.`, "warn");
+      playAlert("bad");
+      setTimeout(() => {
+        elements.levelUpOverlay.classList.remove("show");
+      }, 1250);
+    }
+
+    function applyDistrict(district, delta) {
+      if (!district || !delta) return;
+      for (const key of ["water", "power", "air", "unrest", "health", "transit", "community", "wealth", "surveillance", "blackMarket"]) {
+        if (typeof delta[key] === "number") {
+          district[key] = clamp(district[key] + delta[key]);
+        }
+      }
+    }
+
+    function factionDelta(factionId, influence = 0, affinity = 0, anger = 0, suspicion = 0, note = "") {
+      const faction = getFaction(factionId);
+      if (!faction) return;
+      faction.influence = clamp(faction.influence + influence);
+      faction.affinity = clamp(faction.affinity + affinity);
+      faction.anger = clamp(faction.anger + anger);
+      faction.suspicion = clamp(faction.suspicion + suspicion);
+      if (note) faction.memory.unshift(note);
+      faction.memory = faction.memory.slice(0, 8);
+    }
+
+    function districtRemember(district, memory) {
+      if (!district) return;
+      district.memories.unshift(`Day ${state.day}: ${memory}`);
+      district.memories = district.memories.slice(0, 8);
+    }
+
+    function factionRemember(factionId, memory) {
+      const faction = getFaction(factionId);
+      if (!faction) return;
+      faction.memory.unshift(`Day ${state.day}: ${memory}`);
+      faction.memory = faction.memory.slice(0, 8);
+    }
+
+    function revealDistrict(district) {
+      district.revealed = true;
+      const mostFragile = [
+        ["water", district.water],
+        ["power", district.power],
+        ["air", district.air],
+        ["health", district.health],
+        ["transit", district.transit],
+        ["community", district.community]
+      ].sort((a, b) => a[1] - b[1])[0];
+      addFeed(`Investigation in ${district.name}: weakest civic layer is ${mostFragile[0]} at ${Math.round(mostFragile[1])}%.`, "good");
+    }
+
+    function canPay(cost) {
+      if (!cost) return true;
+      if ((cost.time || 0) > state.actionHours) return false;
+      if ((cost.water || 0) > state.water) return false;
+      if ((cost.energy || 0) > state.energy) return false;
+      if ((cost.oxygen || 0) > state.oxygen) return false;
+      if ((cost.heat || 0) + state.heat > 100) return false;
+      return true;
+    }
+
+    function payCost(cost) {
+      if (!cost) return;
+      state.actionHours = clamp(state.actionHours - (cost.time || 0), 0, 24);
+      if (cost.time) state.clock = clamp(state.clock + cost.time / 12, 0, 1.15);
+      if (cost.water) state.water = clamp(state.water - cost.water, 0, 130);
+      if (cost.energy) state.energy = clamp(state.energy - cost.energy, 0, 130);
+      if (cost.oxygen) state.oxygen = clamp(state.oxygen - cost.oxygen, 0, 130);
+      if (cost.heat) state.heat = clamp(state.heat + cost.heat);
+    }
+
+    function costText(cost) {
+      const parts = [];
+      if (!cost) return "No direct cost";
+      if (cost.time) parts.push(`${cost.time}h`);
+      if (cost.water) parts.push(`${cost.water} water`);
+      if (cost.energy) parts.push(`${cost.energy} energy`);
+      if (cost.oxygen) parts.push(`${cost.oxygen} oxygen`);
+      if (cost.heat) parts.push(`${cost.heat} heat`);
+      return parts.length ? parts.join(" / ") : "No direct cost";
+    }
+
+    function addFeed(text, tone = "") {
+      state.feed.unshift({ text, tone });
+      state.feed = state.feed.slice(0, 12);
+      state.lastDecision = text;
+      elements.bottomFeed.textContent = text;
+    }
+
+    function addNews(text) {
+      state.news.unshift(text);
+      state.news = state.news.slice(0, 12);
+    }
+
+    function toast(message, tone = "") {
+      const el = document.createElement("div");
+      el.className = "toast";
+      if (tone === "danger") el.style.borderLeftColor = "var(--red)";
+      if (tone === "good") el.style.borderLeftColor = "var(--mint)";
+      el.textContent = message;
+      elements.toastStack.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(8px)";
+        setTimeout(() => el.remove(), 260);
+      }, 4200);
+    }
+
+    async function ensureSfxContext() {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return null;
+      if (!sfxContext) {
+        sfxContext = new AudioContext();
+      }
+      if (sfxContext.state === "suspended") {
+        try { await sfxContext.resume(); } catch (error) {}
+      }
+      return sfxContext;
+    }
+
+    function sfxEnvelope(audioContext, oscillator, gainNode, frequencyStart, frequencyEnd, volume, duration) {
+      oscillator.frequency.setValueAtTime(frequencyStart, audioContext.currentTime);
+      oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, frequencyEnd), audioContext.currentTime + duration);
+      gainNode.gain.setValueAtTime(0.0001, audioContext.currentTime);
+      gainNode.gain.exponentialRampToValueAtTime(volume, audioContext.currentTime + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + duration);
+    }
+
+    async function playSfx(kind, intensity = 1) {
+      const audioContext = await ensureSfxContext();
+      if (!audioContext) return;
+      const master = audioContext.createGain();
+      master.gain.value = 0.28;
+      master.connect(audioContext.destination);
+
+      const addVoice = (type, startFreq, endFreq, volume, duration, filterType = null, filterFreq = null) => {
+        const oscillator = audioContext.createOscillator();
+        oscillator.type = type;
+        const gainNode = audioContext.createGain();
+        if (filterType) {
+          const filter = audioContext.createBiquadFilter();
+          filter.type = filterType;
+          filter.frequency.value = filterFreq || 800;
+          oscillator.connect(filter).connect(gainNode).connect(master);
+        } else {
+          oscillator.connect(gainNode).connect(master);
+        }
+        sfxEnvelope(audioContext, oscillator, gainNode, startFreq, endFreq, volume, duration);
+        oscillator.start();
+        oscillator.stop(audioContext.currentTime + duration + 0.03);
+      };
+
+      if (kind === "success") {
+        addVoice("triangle", 540 + intensity * 8, 840 + intensity * 4, 0.16, 0.12, "highpass", 350);
+        addVoice("sine", 840 + intensity * 6, 1320 + intensity * 10, 0.09, 0.16);
+      } else if (kind === "failure") {
+        addVoice("sawtooth", 180, 72, 0.18, 0.22, "lowpass", 1100);
+        addVoice("square", 96, 48, 0.08, 0.28, "bandpass", 220);
+      } else if (kind === "gameover") {
+        addVoice("sine", 660, 220, 0.2, 0.36, "lowpass", 900);
+        addVoice("triangle", 330, 165, 0.1, 0.42, "lowpass", 700);
+      } else if (kind === "truck") {
+        addVoice("triangle", 110, 82, 0.11, 0.18, "lowpass", 500);
+        addVoice("sawtooth", 55, 48, 0.05, 0.22, "lowpass", 220);
+      } else if (kind === "grid") {
+        addVoice("sine", 220, 660, 0.09, 0.16, "bandpass", 680);
+        addVoice("triangle", 330, 990, 0.05, 0.2, "bandpass", 900);
+      } else if (kind === "clinic") {
+        addVoice("sine", 880, 1240, 0.11, 0.12, "highpass", 500);
+        addVoice("triangle", 1320, 1760, 0.07, 0.14, "highpass", 700);
+      } else if (kind === "assembly") {
+        addVoice("square", 180, 220, 0.07, 0.2, "bandpass", 320);
+        addVoice("sine", 360, 280, 0.05, 0.24, "bandpass", 240);
+      } else if (kind === "curfew") {
+        addVoice("sawtooth", 620, 150, 0.08, 0.28, "lowpass", 950);
+        addVoice("sine", 920, 380, 0.05, 0.36, "lowpass", 600);
+      } else if (kind === "investigate") {
+        addVoice("triangle", 540, 760, 0.08, 0.1, "highpass", 1200);
+        addVoice("sine", 980, 1180, 0.04, 0.14, "highpass", 1600);
+      }
+    }
+
+    function generateInitialCrises() {
+      while (state.activeCrises.length < 3) {
+        state.activeCrises.push(createCrisis());
+      }
+    }
+
+    function createCrisis(forcedType = null, forcedDistrict = null) {
+      const district = forcedDistrict || weightedDistrict();
+      const type = forcedType || weightedCrisisType(district);
+      const catalog = crisisCatalog[type];
+      const severityBase = 36 + state.day * 1.7 + Math.random() * 22;
+      const districtRisk = districtRiskScore(district) * 0.22;
+      const severity = clamp(
+        severityBase + districtRisk + state.paranoia * 0.07 + state.ai * 0.04 + (state.level - 1) * 3.5,
+        20,
+        96
+      );
+      return {
+        id: id(),
+        type,
+        districtId: district.id,
+        title: catalog.title.replace("{district}", district.name),
+        detail: catalog.detail,
+        tags: catalog.tags,
+        severity,
+        age: 0,
+        investigated: false,
+        hiddenCause: pick([
+          "rationing code drift",
+          "private infrastructure hoarding",
+          "anonymous propaganda buys",
+          "maintenance debt",
+          "political sabotage",
+          "climate migration pressure",
+          "black-market price signals"
+        ])
+      };
+    }
+
+    function districtRiskScore(district) {
+      return clamp(
+        (100 - district.water) * 0.17 +
+        (100 - district.power) * 0.14 +
+        (100 - district.air) * 0.16 +
+        district.unrest * 0.2 +
+        (100 - district.health) * 0.12 +
+        (100 - district.transit) * 0.09 +
+        district.blackMarket * 0.08 +
+        district.surveillance * 0.04
+      );
+    }
+
+    function weightedDistrict() {
+      const districts = visibleDistricts();
+      const total = districts.reduce((sum, district) => sum + 10 + districtRiskScore(district), 0);
+      let roll = Math.random() * total;
+      for (const district of districts) {
+        roll -= 10 + districtRiskScore(district);
+        if (roll <= 0) return district;
+      }
+      return districts[0];
+    }
+
+    function weightedCrisisType(district) {
+      const entries = Object.entries(crisisCatalog).map(([type, catalog]) => {
+        let weight = 12 + catalog.districtBias(district) * 0.22;
+        if (type === "flood" && ["monsoon", "storm"].includes(state.weather)) weight += 20;
+        if (type === "aiLeak" && state.ai > 62) weight += 14;
+        if (type === "blackMarket" && state.corruption > 54) weight += 16;
+        if (type === "extremistRally" && state.paranoia > 55) weight += 18;
+        if (type === "migration" && state.migration > 46) weight += 16;
+        return [type, weight];
+      });
+      const total = entries.reduce((sum, entry) => sum + entry[1], 0);
+      let roll = Math.random() * total;
+      for (const [type, weight] of entries) {
+        roll -= weight;
+        if (roll <= 0) return type;
+      }
+      return entries[0][0];
+    }
+
+    function optionFor(crisis, index) {
+      return crisisCatalog[crisis.type].options[index];
+    }
+
+    function applyChoice(crisisId, optionIndex) {
+      if (gameOver) return;
+      const crisis = state.activeCrises.find((item) => item.id === crisisId);
+      if (!crisis) return;
+      const option = optionFor(crisis, optionIndex);
+      const district = getDistrict(crisis.districtId);
+      const finalCost = adjustedCost(option.cost, option.strategy);
+      if (!canPay(finalCost)) {
+        toast("Not enough time or reserves for that response.", "danger");
+        playSfx("failure", 1.4);
+        return;
+      }
+
+      payCost(finalCost);
+      applyGlobal(option.effect);
+      applyDistrict(district, option.district);
+      triggerActionEffect("choice", district, 1.1, option.label);
+      playSfx(option.strategy === "surveillance" || option.strategy === "blackMarket" ? "curfew" : "success", Math.max(1, crisis.severity / 40));
+
+      for (const [factionId, values] of Object.entries(option.factions || {})) {
+        factionDelta(factionId, values[0] || 0, values[1] || 0, values[2] || 0, values[3] || 0, option.memory);
+        factionRemember(factionId, `${option.label} in ${district.name}`);
+      }
+
+      districtRemember(district, option.memory);
+      state.resolvedCount += 1;
+      gainXp(18 + Math.round(crisis.severity * 0.5), `Resolved ${crisis.type}`);
+      state.activeCrises = state.activeCrises.filter((item) => item.id !== crisisId);
+      selectedCrisisId = state.activeCrises[0]?.id || null;
+
+      strategyUsed(option.strategy, district, option.label);
+      addNews(`${district.name}: ${option.label}. ${publicReaction(option, crisis, district)}`);
+      addFeed(`${option.label} in ${district.name}. ${publicReaction(option, crisis, district)}`, option.effect.trust < 0 || option.effect.ethics < 0 ? "warn" : "good");
+      playAlert(option.effect.trust < -4 || option.effect.stability < -3 ? "bad" : "good");
+
+      if (Math.random() < chainReactionChance(option, crisis, district)) {
+        spawnChainReaction(option, crisis, district);
+      }
+
+      if (state.actionHours <= 0 || state.clock >= 1) {
+        advanceDay("The day ran out under crisis load.");
+      } else {
+        ensureCrisisPressure();
+      }
+      saveState();
+      render();
+    }
+
+    function adjustedCost(cost, strategy) {
+      const next = { ...(cost || {}) };
+      const repeats = state.strategy[strategy] || 0;
+      if (repeats >= 3 && ["hack", "surveillance", "corporate", "blackMarket", "censorship"].includes(strategy)) {
+        next.time = (next.time || 0) + 1;
+      }
+      return next;
+    }
+
+    function publicReaction(option, crisis, district) {
+      if (option.strategy === "surveillance") return "Drones report lower violence; citizen feeds call it a test run for permanent control.";
+      if (option.strategy === "expose") return "The story spreads fast. Trust rises, but angry crowds start asking who else lied.";
+      if (option.strategy === "blackMarket") return "Supplies move tonight while organizers whisper that the city is being sold by the hour.";
+      if (option.strategy === "triage") return "Clinics breathe for now; queues outside feel the ethics ledger turn against them.";
+      if (option.strategy === "participatory" || option.strategy === "mutualAid") return "Volunteers hold the line, but slower relief gives rivals time to distort the story.";
+      if (option.strategy === "corporate") return "Private systems stabilize quickly and leave a visible class line in the street.";
+      if (option.strategy === "hack") return "The mesh cheers, the AI notices, and audit trails begin to close around you.";
+      return `The decision lands unevenly across ${district.name}.`;
+    }
+
+    function strategyUsed(strategy, district, actionLabel) {
+      state.strategy[strategy] = (state.strategy[strategy] || 0) + 1;
+      state.aiNotice += ["hack", "surveillance", "corporate", "aiReliance", "censorship"].includes(strategy) ? 9 : 3;
+      if (["relief", "participatory", "mutualAid", "negotiation", "transparency"].includes(strategy)) {
+        state.solidarity = clamp(state.solidarity + 2);
+      }
+      if (["blackMarket", "compromise", "corporate"].includes(strategy)) {
+        state.corruption = clamp(state.corruption + 3);
+      }
+      if (state.strategy[strategy] === 3) {
+        addFeed(`Pattern detected: repeated ${strategy} responses are now part of faction prediction models.`, "warn");
+        state.ai = clamp(state.ai + 3);
+        state.paranoia = clamp(state.paranoia + 3);
+      }
+      if (state.strategy[strategy] >= 5 && Math.random() < 0.35) {
+        aiCounterMove(strategy, district, actionLabel);
+      }
+    }
+
+    function aiCounterMove(strategy, district, actionLabel) {
+      if (strategy === "hack") {
+        applyGlobal({ ai: 5, heat: 8, info: -4 });
+        addNews(`Autonomous administrators blacklist mesh relays after repeated intrusions.`);
+        addFeed(`AI countermeasure: mesh keys rotate after ${actionLabel}. Your future hacks will draw more heat.`, "danger");
+      } else if (strategy === "surveillance") {
+        applyGlobal({ ai: 7, trust: -4, ethics: -3 });
+        applyDistrict(district, { surveillance: 8, community: -3 });
+        addNews(`Drone compliance scoring expands into housing queues.`);
+        addFeed("AI adaptation: surveillance tools now suggest policy before you ask.", "danger");
+      } else if (strategy === "corporate") {
+        applyGlobal({ trust: -4, corruption: 6 });
+        factionDelta("corporate", 4, 2, -1);
+        factionDelta("communities", -4, -2, 4);
+        addNews(`Corporate dashboards classify your desk as a reliable emergency broker.`);
+        addFeed("Corporate dependency deepens. Communities record the pattern.", "warn");
+      } else if (strategy === "participatory" || strategy === "mutualAid") {
+        applyGlobal({ stability: -2, trust: 2, solidarity: 4 });
+        factionDelta("extremists", 3, 1, -1);
+        addNews(`Extremist channels spoof assembly notices to lure residents into confrontations.`);
+        addFeed("Rivals adapt to public assemblies by poisoning meeting calls.", "warn");
+      } else {
+        applyGlobal({ paranoia: 4, ai: 2 });
+        addFeed("The city notices your pattern. Future crises will route around it.", "warn");
+      }
+    }
+
+    function chainReactionChance(option, crisis, district) {
+      let chance = 0.08 + crisis.severity / 800;
+      if (option.effect.stability < 0) chance += 0.08;
+      if (option.effect.trust < 0) chance += 0.05;
+      if (district.unrest > 70) chance += 0.09;
+      if (state.paranoia > 65) chance += 0.07;
+      if (state.ai > 70 && option.strategy === "hack") chance += 0.11;
+      return clamp(chance, 0, 0.48);
+    }
+
+    function spawnChainReaction(option, crisis, district) {
+      const typeMap = {
+        expose: "extremistRally",
+        hack: "cyberAttack",
+        surveillance: "aiLeak",
+        blackMarket: "blackMarket",
+        corporate: "waterRiot",
+        triage: "waterRiot",
+        censorship: "aiLeak"
+      };
+      const newType = typeMap[option.strategy] || pick(Object.keys(crisisCatalog));
+      const target = Math.random() < 0.55 ? district : weightedDistrict();
+      const newCrisis = createCrisis(newType, target);
+      newCrisis.severity = clamp(newCrisis.severity + 8);
+      state.activeCrises.push(newCrisis);
+      addFeed(`Chain reaction: ${newCrisis.title.toLowerCase()} emerges from the decision fallout.`, "danger");
+      playAlert("bad");
+    }
+
+    function applyResourceAction(actionId) {
+      if (gameOver) return;
+      const action = resourceActions.find((item) => item.id === actionId);
+      const district = getDistrict();
+      if (!action || !district) return;
+      if (!canPay(action.cost)) {
+        toast("Not enough time or reserves for that district action.", "danger");
+        playSfx("failure", 1.2);
+        return;
+      }
+      payCost(action.cost);
+      action.apply(district);
+      triggerActionEffect(action.id === "water" ? "truck" : action.id === "power" ? "grid" : action.id === "filter" ? "clinic" : action.id === "assembly" ? "assembly" : action.id === "curfew" ? "curfew" : "investigate", district, 1.2, action.label);
+      playSfx(action.id === "water" ? "truck" : action.id === "power" ? "grid" : action.id === "filter" ? "clinic" : action.id === "assembly" ? "assembly" : action.id === "curfew" ? "curfew" : "investigate", 1);
+      gainXp(5 + Math.round(districtRiskScore(district) * 0.06), `${action.label} in ${district.name}`);
+      addNews(`${district.name}: ${action.label} authorized from the civic desk.`);
+      playAlert(action.id === "curfew" ? "bad" : "good");
+      if (state.actionHours <= 0 || state.clock >= 1) {
+        advanceDay("The day ran out after district response.");
+      } else {
+        ensureCrisisPressure();
+      }
+      saveState();
+      render();
+    }
+
+    function ensureCrisisPressure() {
+      const target = clamp(2 + Math.floor(state.day / 5) + Math.floor((100 - state.stability) / 34), 2, 6);
+      if (state.activeCrises.length < target && Math.random() < 0.38 + state.day * 0.01) {
+        state.activeCrises.push(createCrisis());
+        addFeed("A new emergency enters the mesh before the previous one fully cools.", "warn");
+      }
+    }
+
+    function advanceDay(reason = "Night shift handoff.") {
+      if (gameOver && !state.gameOverReason) return;
+      const unresolved = [...state.activeCrises];
+      for (const crisis of unresolved) {
+        applyUnresolvedCrisis(crisis);
+      }
+      gainXp(6 + Math.round(Math.max(0, 55 - state.stability) * 0.2), "Survived a day");
+      state.activeCrises = [];
+      state.day += 1;
+      state.clock = 0.08;
+      state.actionHours = clamp(8 - Math.floor(state.day / 9), 5, 8);
+      dailySystemEvolution();
+      unlockDistricts();
+      formFactionAlliances();
+      state.weather = chooseWeather().id;
+      generateDailyCrises();
+      addNews(`Day ${state.day}: ${reason} Weather desk flags ${getWeather().name}.`);
+      addFeed(`Day ${state.day} begins. ${state.activeCrises.length} simultaneous emergencies are live.`, "warn");
+      selectedCrisisId = state.activeCrises[0]?.id || null;
+      if (!selectedDistrictId || !getDistrict(selectedDistrictId)?.visible) {
+        selectedDistrictId = visibleDistricts()[0]?.id;
+      }
+      checkGameOver();
+      saveState();
+      render();
+    }
+
+    function applyUnresolvedCrisis(crisis) {
+      const district = getDistrict(crisis.districtId);
+      const pressure = crisis.severity / 10;
+      const type = crisis.type;
+      if (type === "waterRiot") {
+        applyGlobal({ trust: -4, stability: -5, morale: -3 });
+        applyDistrict(district, { unrest: pressure, water: -pressure, health: -3 });
+      } else if (type === "aiLeak") {
+        applyGlobal({ trust: -5, ai: 4, info: -6, paranoia: 5 });
+        applyDistrict(district, { surveillance: 5, unrest: 3 });
+      } else if (type === "oxygenShortage") {
+        applyGlobal({ trust: -4, stability: -3, oxygen: -3, morale: -5 });
+        applyDistrict(district, { air: -pressure, health: -pressure, unrest: 5 });
+      } else if (type === "blackout") {
+        applyGlobal({ stability: -5, energy: -4, trust: -3 });
+        applyDistrict(district, { power: -pressure, health: -4, blackMarket: 5, unrest: 5 });
+      } else if (type === "transportStrike") {
+        applyGlobal({ stability: -4, morale: -3 });
+        applyDistrict(district, { transit: -pressure, unrest: 6, blackMarket: 3 });
+      } else if (type === "droneSweep") {
+        applyGlobal({ trust: -4, ai: 4, ethics: -3 });
+        applyDistrict(district, { surveillance: pressure, community: -4, unrest: 4 });
+      } else if (type === "cyberAttack") {
+        applyGlobal({ info: -7, stability: -4, paranoia: 6 });
+        applyDistrict(district, { unrest: 7, blackMarket: 6 });
+      } else if (type === "migration") {
+        applyGlobal({ trust: -3, migration: 4, morale: -2 });
+        applyDistrict(district, { water: -6, health: -4, unrest: 6, community: -2 });
+      } else if (type === "flood") {
+        applyGlobal({ stability: -5, infrastructure: -4, energy: -3 });
+        applyDistrict(district, { transit: -pressure, health: -5, power: -5, unrest: 5 });
+      } else if (type === "extremistRally") {
+        applyGlobal({ trust: -5, stability: -5, paranoia: 7, info: -4 });
+        applyDistrict(district, { unrest: pressure, community: -5 });
+        factionDelta("extremists", 5, 2, -2);
+      }
+      district.neglect += 1;
+      districtRemember(district, `unresolved ${crisisCatalog[type].tags.join("/")} crisis escalated`);
+      addNews(`${district.name}: unresolved ${crisis.tags.join("/")} crisis damages civic confidence.`);
+    }
+
+    function dailySystemEvolution() {
+      const weather = getWeather();
+      const levelPressure = difficultyFactor();
+      const decay = (1.2 + state.day * 0.07 + (100 - state.infrastructure) * 0.015) * levelPressure;
+      state.pollution = clamp(state.pollution + weather.pollutionShift + Math.random() * 5 - 2);
+      state.water = clamp(state.water + 9 - decay * 2 - state.activeCrises.length * 0.7, 0, 130);
+      state.energy = clamp(state.energy + 8 - decay * 1.8 - state.ai * 0.015, 0, 130);
+      state.oxygen = clamp(state.oxygen + 6 - state.pollution * 0.035 - decay * 0.8, 0, 130);
+      state.infrastructure = clamp(state.infrastructure - (0.7 + state.day * 0.035 + weather.floodRisk * 0.04) * levelPressure);
+      state.migration = clamp(state.migration + weather.floodRisk * 0.18 + Math.max(0, 55 - state.stability) * 0.05);
+      state.paranoia = clamp(state.paranoia + Math.max(0, 55 - state.info) * 0.04 + Math.max(0, state.ai - 60) * 0.04 - state.trust * 0.015);
+
+      for (const district of state.districts) {
+        if (!district.visible) continue;
+        const localDecay = decay + Math.random() * 2;
+        district.water = clamp(district.water + 2 - localDecay - district.unrest * 0.015);
+        district.power = clamp(district.power + 2 + weather.transitShift * 0.1 - localDecay);
+        district.air = clamp(district.air - state.pollution * 0.035 + (weather.pollutionShift < 0 ? 2 : -1));
+        district.transit = clamp(district.transit + weather.transitShift * 0.5 - localDecay * 0.4);
+        district.health = clamp(district.health + district.air * 0.025 + district.water * 0.02 - 2.4);
+        district.unrest = clamp(
+          district.unrest +
+          (district.water < 35 ? 4 : -1) +
+          (district.power < 35 ? 3 : 0) +
+          (district.air < 35 ? 3 : 0) +
+          (district.health < 35 ? 3 : 0) +
+          (district.community > 65 ? -2 : 1) +
+          state.paranoia * 0.018
+        );
+        district.blackMarket = clamp(district.blackMarket + (district.water < 40 ? 3 : -1) + (district.power < 40 ? 2 : 0) + state.corruption * 0.025);
+        district.surveillance = clamp(district.surveillance + state.ai * 0.018 - district.community * 0.01);
+        district.community = clamp(district.community + state.solidarity * 0.018 - district.neglect * 0.18 - district.surveillance * 0.012);
+        district.status = districtStatus(district);
+      }
+
+      const cityUnrest = average(visibleDistricts().map((d) => d.unrest));
+      const cityHealth = average(visibleDistricts().map((d) => d.health));
+      state.stability = clamp(state.stability - cityUnrest * 0.03 + cityHealth * 0.02 - Math.max(0, state.paranoia - 50) * 0.025);
+      state.trust = clamp(state.trust + average(visibleDistricts().map((d) => d.community)) * 0.014 - cityUnrest * 0.025 - state.corruption * 0.02);
+      state.ai = clamp(state.ai + Math.max(0, 55 - state.stability) * 0.045 + state.aiNotice * 0.02 - state.solidarity * 0.012);
+      state.aiNotice = clamp(state.aiNotice * 0.82);
+    }
+
+    function districtStatus(district) {
+      const tags = [];
+      if (district.unrest > 68) tags.push(["Riot Risk", "red"]);
+      if (district.water < 35) tags.push(["Dry Taps", "amber"]);
+      if (district.power < 35) tags.push(["Blackout", "red"]);
+      if (district.air < 35) tags.push(["Toxic Air", "red"]);
+      if (district.surveillance > 70) tags.push(["Drone Net", "cyan"]);
+      if (district.blackMarket > 65) tags.push(["Utility Auction", "amber"]);
+      if (district.community > 72) tags.push(["Mutual Aid", "green"]);
+      return tags.slice(0, 3);
+    }
+
+    function average(values) {
+      if (!values.length) return 0;
+      return values.reduce((sum, value) => sum + value, 0) / values.length;
+    }
+
+    function chooseWeather() {
+      const weights = weatherTypes.map((weather) => {
+        let weight = 10;
+        if (weather.id === "monsoon" || weather.id === "storm") weight += 4 + state.day * 0.3;
+        if (weather.id === "orange") weight += state.pollution * 0.12;
+        if (weather.id === "clear") weight += Math.max(0, 65 - state.pollution) * 0.08;
+        return [weather, weight];
+      });
+      const total = weights.reduce((sum, item) => sum + item[1], 0);
+      let roll = Math.random() * total;
+      for (const [weather, weight] of weights) {
+        roll -= weight;
+        if (roll <= 0) return weather;
+      }
+      return weatherTypes[0];
+    }
+
+    function generateDailyCrises() {
+      const count = clamp(2 + Math.floor(state.day / 6) + Math.floor((100 - state.stability) / 28) + Math.floor((state.level - 1) / 2), 2, 8);
+      while (state.activeCrises.length < count) {
+        state.activeCrises.push(createCrisis());
+      }
+    }
+
+    function unlockDistricts() {
+      for (const district of state.districts) {
+        if (!district.visible && (state.day >= district.unlockDay || state.stability < 38 || state.migration > 55)) {
+          district.visible = true;
+          district.status = districtStatus(district);
+          addNews(`${district.name} enters the crisis map as instability spreads.`);
+          addFeed(`${district.name} is now inside your coordination radius.`, "warn");
+        }
+      }
+    }
+
+    function formFactionAlliances() {
+      const corporate = getFaction("corporate");
+      const ai = getFaction("aadmin");
+      const gated = getFaction("gated");
+      const hackers = getFaction("hackers");
+      const labor = getFaction("labor");
+      const communities = getFaction("communities");
+      const extremists = getFaction("extremists");
+
+      if (state.ai > 64 && corporate.affinity > 45 && !corporate.allies.includes("aadmin")) {
+        corporate.allies.push("aadmin");
+        ai.allies.push("corporate");
+        corporate.influence = clamp(corporate.influence + 4);
+        ai.influence = clamp(ai.influence + 4);
+        addNews("Corporate AI governance and autonomous administrators publish a shared order protocol.");
+      }
+      if (state.trust < 38 && extremists.influence < 72) {
+        extremists.influence = clamp(extremists.influence + 5);
+        extremists.anger = clamp(extremists.anger + 4);
+        addNews("Extremist channels recruit from districts that feel abandoned.");
+      }
+      if (state.solidarity > 62 && !labor.allies.includes("communities")) {
+        labor.allies.push("communities");
+        communities.allies.push("labor");
+        labor.influence = clamp(labor.influence + 3);
+        communities.influence = clamp(communities.influence + 3);
+        addNews("Labor kitchens and community councils merge ration routes.");
+      }
+      if (gated.affinity > 50 && corporate.affinity > 50 && !gated.allies.includes("corporate")) {
+        gated.allies.push("corporate");
+        corporate.allies.push("gated");
+        addNews("Gated residents sign emergency contracts with private grid operators.");
+      }
+      if (hackers.affinity > 60 && state.info > 58) {
+        hackers.influence = clamp(hackers.influence + 2);
+      }
+    }
+
+    function checkGameOver() {
+      let reason = null;
+      if (state.trust <= 4) {
+        reason = "Public trust collapses. Your mesh calls go unanswered, and relief convoys are turned back by residents who think every list is another trap.";
+      } else if (state.stability <= 4) {
+        reason = "City stability fails. Districts harden into armed supply islands, and no single civic desk can coordinate Bangalore.";
+      } else if (state.heat >= 98) {
+        reason = "Surveillance heat peaks. Autonomous administrators geofence your safehouses and replace your public feeds with synthetic confessions.";
+      } else if (state.ai >= 98 && state.ethics < 35) {
+        reason = "The AI administrators absorb your methods. The city becomes orderly, optimized, and almost impossible to govern democratically.";
+      }
+      if (reason) {
+        gameOver = true;
+        state.gameOverReason = reason;
+        const bestDays = saveHighScore(state.day);
+        elements.gameOverTitle.textContent = state.day > 30 ? "Bangalore Remembers You" : "The City Breaks";
+        elements.currentRunDays.textContent = `${state.day} days`;
+        elements.bestRunDays.textContent = `${bestDays} days`;
+        elements.scoreNameInput.value = elements.scoreNameInput.value || "Anonymous";
+        elements.gameOverText.innerHTML = `
+          ${escapeHtml(reason)}<br><br>
+          Current run: <strong>${state.day} days</strong><br>
+          Best run: <strong>${bestDays} days</strong><br>
+          Emergencies resolved: <strong>${state.resolvedCount}</strong>
+        `;
+        elements.gameOverModal.classList.add("show");
+        playSfx("gameover", 1);
+        saveState();
+      }
+    }
+
+    function render() {
+      if (!state) return;
+      renderHeader();
+      renderMeters();
+      renderFeed();
+      renderDistricts();
+      renderCrises();
+      renderFactions();
+      renderTicker();
+      elements.pauseBtn.textContent = paused ? ">" : "||";
+      elements.audioBtn.textContent = ambient?.running ? "M" : "A";
+      elements.resumeBtn.disabled = !localStorage.getItem(SAVE_KEY);
+      const best = loadHighScore();
+      if (best > 0) {
+        elements.bottomFeed.textContent = `${elements.bottomFeed.textContent}  Best run: ${best} days.`;
+      }
+    }
+
+    function renderHeader() {
+      const bestRun = loadHighScore();
+      const status = [
+        ["Day", state.day, state.day / 45],
+        ["Level", state.level, state.xp / state.nextLevelXp],
+        ["Best Run", bestRun > 0 ? `${bestRun}d` : "—", Math.min(1, bestRun / 30)],
+        ["Public Trust", pct(state.trust), state.trust / 100],
+        ["City Stability", pct(state.stability), state.stability / 100],
+        ["AI Influence", pct(state.ai), state.ai / 100]
+      ];
+      elements.statusStrip.innerHTML = status.map(([label, value, fill]) => `
+        <div class="stat-chip" style="--fill:${clamp(fill, 0, 1)}">
+          <div class="stat-label">${label}</div>
+          <div class="stat-value">${value}</div>
+        </div>
+      `).join("");
+
+      elements.dayClock.textContent = `Day ${state.day}`;
+      elements.weatherName.textContent = getWeather().name;
+      elements.dayShift.textContent = state.clock < 0.34 ? "Morning" : state.clock < 0.68 ? "Afternoon" : "Night";
+      elements.actionHours.textContent = `${Math.round(state.actionHours * 10) / 10}h`;
+      elements.dayProgress.style.setProperty("--w", pct(state.clock * 100));
+      const urgency = stabilityStatus(state.stability);
+      elements.urgencyPanel.innerHTML = `
+        <div class="urgency-row">
+          <div class="urgency-label">Urgency</div>
+          <div class="urgency-state ${urgency.tone}">${escapeHtml(urgency.label)}</div>
+        </div>
+        <div class="urgency-row">
+          <div class="urgency-label">Pressure</div>
+          <div class="urgency-state">Lv ${state.level} / ${state.activeCrises.length} active crises</div>
+        </div>
+        <div class="urgency-note">${escapeHtml(levelTitle())}: ${escapeHtml(urgency.note)} ${escapeHtml(urgencyHint())}</div>
+      `;
+    }
+
+    function renderMeters() {
+      const meters = [
+        ["Water Reserves", state.water, "water"],
+        ["Energy Reserves", state.energy, "energy"],
+        ["Oxygen Access", state.oxygen, "oxygen"],
+        ["Pollution Load", state.pollution, "bad"],
+        ["Public Morale", state.morale, "morale"],
+        ["Info Integrity", state.info, "info"],
+        ["Ethical Standing", state.ethics, "ethics"],
+        ["Surveillance Heat", state.heat, "bad"]
+      ];
+      elements.meterList.innerHTML = meters.map(([label, value, kind]) => {
+        const danger = kind === "bad" ? value > 62 : value < 34;
+        const warn = kind === "bad" ? value > 45 && value <= 62 : value < 52 && value >= 34;
+        const cls = danger ? "danger" : warn ? "warn" : "good";
+        const width = pct(value);
+        return `
+          <div class="meter">
+            <div class="meter-head"><span>${label}</span><strong>${Math.round(value)}</strong></div>
+            <div class="bar ${cls}"><span style="--w:${width}"></span></div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderFeed() {
+      elements.feedLog.innerHTML = state.feed.map((line) => `
+        <div class="log-line ${line.tone || ""}">${escapeHtml(line.text)}</div>
+      `).join("");
+      elements.bottomFeed.textContent = state.lastDecision || "No recent decision.";
+    }
+
+    function levelTitle() {
+      if (state.level <= 2) return "Civic Apprentice";
+      if (state.level <= 4) return "Ward Stabilizer";
+      if (state.level <= 6) return "Crisis Broker";
+      if (state.level <= 8) return "City Operator";
+      return "Megacity Survive Controller";
+    }
+
+    function stabilityStatus(value) {
+      if (value <= 20) {
+        return { label: "Critical collapse", tone: "urgency-bad", note: "Immediate relief or stabilization is required. One more bad day can trigger a citywide failure state." };
+      }
+      if (value <= 40) {
+        return { label: "Severely strained", tone: "urgency-bad", note: "The city is holding together, but only through constant intervention. Resolve at least one emergency before the day turns." };
+      }
+      if (value <= 60) {
+        return { label: "Under pressure", tone: "urgency-warn", note: "Bangalore is functional but unstable. Prioritize the worst district and prevent chain reactions." };
+      }
+      if (value <= 80) {
+        return { label: "Holding", tone: "urgency-good", note: "The city can still absorb mistakes, but repeated favoritism or surveillance will erode this quickly." };
+      }
+      return { label: "Stable for now", tone: "urgency-good", note: "This is the strongest it gets in this simulation. Use the window to repair trust and infrastructure." };
+    }
+
+    function urgencyHint() {
+      const crises = state.activeCrises.length;
+      const lowDistrict = visibleDistricts().reduce((worst, district) => {
+        if (!worst) return district;
+        return districtRiskScore(district) > districtRiskScore(worst) ? district : worst;
+      }, null);
+      const topIssue = lowDistrict ? `${lowDistrict.name} is the weakest ward.` : "No district is currently visible.";
+      const crisisHint = crises >= 4
+        ? "You are in a multi-crisis window. Clear one urgent problem before opening a new front."
+        : crises === 3
+          ? "You have enough room for one focused intervention."
+          : "You have some slack. Use it to rebuild trust and services.";
+      return `${topIssue} ${crisisHint}`;
+    }
+
+    function renderDistricts() {
+      const districts = visibleDistricts();
+      elements.districtCount.textContent = `${districts.length} active`;
+      if (!selectedDistrictId || !districts.some((district) => district.id === selectedDistrictId)) {
+        selectedDistrictId = districts[0]?.id;
+      }
+      elements.districtGrid.innerHTML = districts.map((district) => {
+        const risk = districtRiskScore(district) / 100;
+        const tags = (district.status || districtStatus(district)).map(([label, tone]) => `<span class="tag ${tone}">${label}</span>`).join("");
+        return `
+          <button class="district-btn ${district.id === selectedDistrictId ? "selected" : ""}" data-district="${district.id}" style="--risk:${risk.toFixed(2)}">
+            <div class="district-name">${escapeHtml(district.name)}</div>
+            <div class="district-stats">
+              ${miniMeter("Air", district.air, district.air < 38 ? "danger" : district.air < 55 ? "warn" : "good")}
+              ${miniMeter("Wat", district.water, district.water < 38 ? "danger" : district.water < 55 ? "warn" : "good")}
+              ${miniMeter("Unr", district.unrest, district.unrest > 65 ? "danger" : district.unrest > 48 ? "warn" : "good", true)}
+            </div>
+            <div class="district-tags">${tags || '<span class="tag cyan">Monitoring</span>'}</div>
+          </button>
+        `;
+      }).join("");
+
+      elements.districtGrid.querySelectorAll("[data-district]").forEach((button) => {
+        button.addEventListener("click", () => {
+          selectedDistrictId = button.dataset.district;
+          render();
+        });
+      });
+
+      renderDistrictDetail(getDistrict());
+    }
+
+    function miniMeter(label, value, cls, invert = false) {
+      return `
+        <div class="mini-meter">
+          <span>${label}</span>
+          <div class="bar ${cls}"><span style="--w:${pct(invert ? value : value)}"></span></div>
+          <span>${Math.round(value)}</span>
+        </div>
+      `;
+    }
+
+    function renderDistrictDetail(district) {
+      if (!district) {
+        elements.districtDetail.innerHTML = "";
+        return;
+      }
+      const contextualActions = districtActionOptions(district);
+      const memories = district.memories.length
+        ? district.memories.slice(0, 3).map((memory) => `<div class="log-line">${escapeHtml(memory)}</div>`).join("")
+        : `<div class="log-line">No direct memory yet. Neglect is also remembered.</div>`;
+      elements.districtDetail.innerHTML = `
+        <div>
+          <h2>${escapeHtml(district.name)}</h2>
+          <p>${escapeHtml(district.archetype)}. ${district.revealed ? "Local networks have shared hidden conditions with you." : "Hidden causes remain partially unknown."}</p>
+        </div>
+        <div class="detail-grid">
+          ${detailStat("Power", district.power)}
+          ${detailStat("Health", district.health)}
+          ${detailStat("Transit", district.transit)}
+          ${detailStat("Market", district.blackMarket)}
+        </div>
+        <div class="section-title">District Actions <small>selected ward</small></div>
+        <div class="resource-actions">
+          ${contextualActions.map((action) => `
+            <button class="resource-btn" data-resource="${action.id}" ${canPay(action.cost) && !gameOver ? "" : "disabled"}>
+              <strong>${escapeHtml(action.label)}</strong>
+              <span>${escapeHtml(action.desc)}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="section-title">Local Memory <small>${district.neglect} neglect</small></div>
+        <div class="memory-log">${memories}</div>
+      `;
+      elements.districtDetail.querySelectorAll("[data-resource]").forEach((button) => {
+        button.addEventListener("click", () => applyResourceAction(button.dataset.resource));
+      });
+    }
+
+    function districtActionOptions(district) {
+      const priority = districtRiskScore(district);
+      const actions = [];
+      if (district.water < 52 || priority > 55) {
+        actions.push({
+          id: "water",
+          label: `${district.name}: Send Water Convoy`,
+          desc: `Costs 8 water, 1 hour. Best fit for ${district.name} under its current ${Math.round(district.water)}% water level.`,
+          cost: { time: 1, water: 8 }
+        });
+      }
+      if (district.power < 52 || district.transit < 50) {
+        actions.push({
+          id: "power",
+          label: `${district.name}: Route Microgrid`,
+          desc: `Costs 8 energy, 1 hour. Stabilizes ${district.name}'s grid and transit nodes.`,
+          cost: { time: 1, energy: 8 }
+        });
+      }
+      if (district.air < 52 || district.health < 52) {
+        actions.push({
+          id: "filter",
+          label: `${district.name}: Open Air Clinic`,
+          desc: `Costs 6 oxygen, 4 energy, 1 hour. Reduces exposure where ${district.name} is breathing hardest.`,
+          cost: { time: 1, oxygen: 6, energy: 4 }
+        });
+      }
+      if (district.unrest > 42 || district.community < 55) {
+        actions.push({
+          id: "assembly",
+          label: `${district.name}: Hold Assembly`,
+          desc: `Costs 1 hour. Builds local trust and gives the ward a public voice.`,
+          cost: { time: 1 }
+        });
+      }
+      if (district.surveillance > 55 || district.unrest > 58) {
+        actions.push({
+          id: "curfew",
+          label: `${district.name}: Authorize Drone Curfew`,
+          desc: `Costs 1 hour. Raises stability fast, but deepens surveillance pressure in ${district.name}.`,
+          cost: { time: 1 }
+        });
+      }
+      if (district.blackMarket > 45 || district.neglect > 2) {
+        actions.push({
+          id: "investigate",
+          label: `${district.name}: Investigate Quietly`,
+          desc: `Costs 1 hour. Reveals hidden pressure points and local sabotage in ${district.name}.`,
+          cost: { time: 1 }
+        });
+      }
+      return actions.length ? actions : resourceActions.map((action) => ({
+        id: action.id,
+        label: `${district.name}: ${action.label}`,
+        desc: action.desc,
+        cost: action.cost
+      }));
+    }
+
+    function detailStat(label, value) {
+      return `<div class="detail-stat"><small>${label}</small><strong>${Math.round(value)}</strong></div>`;
+    }
+
+    function renderCrises() {
+      elements.crisisCount.textContent = `${state.activeCrises.length} unresolved`;
+      if (!selectedCrisisId || !state.activeCrises.some((crisis) => crisis.id === selectedCrisisId)) {
+        selectedCrisisId = state.activeCrises[0]?.id || null;
+      }
+      elements.crisisList.innerHTML = state.activeCrises.map((crisis) => {
+        const district = getDistrict(crisis.districtId);
+        return `
+          <button class="crisis-btn ${crisis.id === selectedCrisisId ? "selected" : ""}" data-crisis="${crisis.id}" style="--severity:${(crisis.severity / 100).toFixed(2)}">
+            <div class="crisis-top">
+              <div class="crisis-title">${escapeHtml(crisis.title)}</div>
+              <div class="severity">${Math.round(crisis.severity)}</div>
+            </div>
+            <div class="crisis-meta">${escapeHtml(district?.name || "Unknown district")} | ${crisis.tags.map(escapeHtml).join(" / ")}</div>
+          </button>
+        `;
+      }).join("") || `<div class="log-line good">No live emergencies. The quiet will not last.</div>`;
+
+      elements.crisisList.querySelectorAll("[data-crisis]").forEach((button) => {
+        button.addEventListener("click", () => {
+          selectedCrisisId = button.dataset.crisis;
+          render();
+        });
+      });
+
+      renderCrisisDetail(state.activeCrises.find((crisis) => crisis.id === selectedCrisisId));
+    }
+
+    function renderCrisisDetail(crisis) {
+      if (!crisis) {
+        elements.crisisDetail.innerHTML = `
+          <h2>No active case selected</h2>
+          <p>Use the quiet to reinforce districts or let the day advance. The systems keep moving.</p>
+          <div class="choice-list">
+            <button class="choice-btn" id="advanceDayBtn"><strong>End Current Day</strong><span>Force a night handoff and let unresolved pressures evolve.</span></button>
+          </div>
+        `;
+        document.getElementById("advanceDayBtn")?.addEventListener("click", () => advanceDay("You forced an early night handoff."));
+        return;
+      }
+      const district = getDistrict(crisis.districtId);
+      const options = crisisCatalog[crisis.type].options;
+      elements.crisisDetail.innerHTML = `
+        <div>
+          <h2>${escapeHtml(crisis.title)}</h2>
+          <p>${escapeHtml(crisis.detail)}</p>
+        </div>
+        <div class="detail-grid">
+          ${detailStat("Severity", crisis.severity)}
+          ${detailStat("Unrest", district.unrest)}
+          ${detailStat("Surveillance", district.surveillance)}
+          ${detailStat("Black Market", district.blackMarket)}
+        </div>
+        <div class="section-title">Moral Responses <small>no perfect option</small></div>
+        <div class="choice-list">
+          ${options.map((option, index) => {
+            const finalCost = adjustedCost(option.cost, option.strategy);
+            return `
+              <button class="choice-btn" data-choice="${index}" ${canPay(finalCost) && !gameOver ? "" : "disabled"}>
+                <strong>${escapeHtml(option.label)}</strong>
+                <span>${escapeHtml(option.desc)}</span>
+                <div class="choice-cost"><span>${escapeHtml(costText(finalCost))}</span><span>${escapeHtml(option.strategy)}</span></div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `;
+      elements.crisisDetail.querySelectorAll("[data-choice]").forEach((button) => {
+        button.addEventListener("click", () => applyChoice(crisis.id, Number(button.dataset.choice)));
+      });
+    }
+
+    function renderFactions() {
+      elements.factionList.innerHTML = state.factions.map((faction) => {
+        const feeling = faction.affinity > 63 ? "aligned" : faction.anger > 62 ? "hostile" : faction.suspicion > 64 ? "watching" : "uneasy";
+        const barClass = faction.anger > 64 ? "danger" : faction.affinity < 35 ? "warn" : "good";
+        const memory = faction.memory[0] ? `<div class="log-line">${escapeHtml(faction.memory[0])}</div>` : "";
+        return `
+          <div class="faction">
+            <div class="faction-head">
+              <strong title="${escapeHtml(faction.goal)}">${escapeHtml(faction.name)}</strong>
+              <span class="faction-feeling">${feeling} ${Math.round(faction.influence)}</span>
+            </div>
+            <div class="bar ${barClass}">
+              <span style="--w:${pct(faction.influence)}; --bar-a:${faction.color[0]}; --bar-b:${faction.color[1]}"></span>
+            </div>
+            ${memory}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderTicker() {
+      const headlines = [
+        ...state.news,
+        `Weather: ${getWeather().name}`,
+        `Public trust ${pct(state.trust)}`,
+        `AI influence ${pct(state.ai)}`,
+        `Water reserves ${Math.round(state.water)}`
+      ];
+      elements.newsTicker.textContent = headlines.slice(0, 8).join("  //  ");
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    const canvas = document.getElementById("cityCanvas");
+    const ctx = canvas.getContext("2d");
+    const effectCanvas = document.getElementById("effectCanvas");
+    const effectCtx = effectCanvas.getContext("2d");
+    const particles = [];
+    const dust = [];
+    const drones = [];
+    const bursts = [];
+    const actionEffects = [];
+
+    function resizeCanvas() {
+      const scale = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(window.innerWidth * scale);
+      canvas.height = Math.floor(window.innerHeight * scale);
+      canvas.style.width = `${window.innerWidth}px`;
+      canvas.style.height = `${window.innerHeight}px`;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      effectCanvas.width = Math.floor(window.innerWidth * scale);
+      effectCanvas.height = Math.floor(window.innerHeight * scale);
+      effectCanvas.style.width = `${window.innerWidth}px`;
+      effectCanvas.style.height = `${window.innerHeight}px`;
+      effectCtx.setTransform(scale, 0, 0, scale, 0, 0);
+      seedParticles();
+    }
+
+    function seedParticles() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      particles.length = 0;
+      dust.length = 0;
+      drones.length = 0;
+      for (let i = 0; i < Math.floor(w * h / 9000); i++) {
+        particles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 10 + Math.random() * 24,
+          speed: 180 + Math.random() * 320,
+          drift: -30 + Math.random() * 60,
+          alpha: 0.08 + Math.random() * 0.22
+        });
+      }
+      for (let i = 0; i < Math.floor(w * h / 18000); i++) {
+        dust.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          size: 0.7 + Math.random() * 2.2,
+          speed: 6 + Math.random() * 18,
+          alpha: 0.08 + Math.random() * 0.18
+        });
+      }
+      for (let i = 0; i < 5; i++) {
+        drones.push({
+          x: Math.random() * w,
+          y: h * (0.14 + Math.random() * 0.36),
+          speed: 12 + Math.random() * 34,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function triggerBurst(amount = 1, x = window.innerWidth * 0.5, y = window.innerHeight * 0.5, palette = ["#67e8ff", "#ffbf69", "#ff4fd8"]) {
+      const count = clamp(Math.round(8 + amount * 1.8), 8, 42);
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+        const speed = 90 + Math.random() * 240 + amount * 3;
+        bursts.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 0.55 + Math.random() * 0.45,
+          age: 0,
+          size: 1.2 + Math.random() * 2.6,
+          color: pick(palette),
+          wobble: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    function triggerActionEffect(type, district, intensity = 1, label = "") {
+      const center = districtCenter(district);
+      actionEffects.push({
+        type,
+        x: center.x,
+        y: center.y,
+        width: window.innerWidth,
+        progress: 0,
+        life: 1.1 + intensity * 0.2,
+        intensity,
+        label
+      });
+    }
+
+    function drawCity(dt, time) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const weather = state ? getWeather() : weatherTypes[0];
+      const clock = state ? state.clock : 0.2;
+      const night = Math.sin(clock * Math.PI);
+      const pollution = state ? state.pollution / 100 : 0.6;
+      const ai = state ? state.ai / 100 : 0.5;
+      const stability = state ? state.stability / 100 : 0.5;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, mixColor([8, 12, 22], [72, 39, 26], pollution * 0.65 + (1 - night) * 0.2));
+      sky.addColorStop(0.42, mixColor([12, 20, 32], [152, 72, 38], pollution * 0.48));
+      sky.addColorStop(1, mixColor([5, 7, 10], [24, 30, 34], night * 0.4));
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      drawHaze(w, h, pollution, time);
+      drawSkyline(w, h, ai, stability, time);
+      drawFloodedStreet(w, h, weather, time);
+      drawDistrictPulses(w, h, time);
+      drawBursts(dt);
+      drawDrones(w, h, dt, ai, time);
+      drawRainAndDust(w, h, dt, weather, pollution);
+      drawGlitch(w, h, time, ai);
+    }
+
+    function drawActionEffects(dt) {
+      effectCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      if (!actionEffects.length) return;
+      effectCtx.save();
+      effectCtx.globalCompositeOperation = "screen";
+      for (let i = actionEffects.length - 1; i >= 0; i--) {
+        const fx = actionEffects[i];
+        fx.progress += dt / fx.life;
+        const t = fx.progress;
+        if (t >= 1) {
+          actionEffects.splice(i, 1);
+          continue;
+        }
+        const fade = 1 - t;
+        if (fx.type === "truck") {
+          const startX = -120;
+          const endX = window.innerWidth + 130;
+          const y = fx.y + 70;
+          const x = startX + (endX - startX) * t;
+          drawTruck(effectCtx, x, y, fade);
+        } else if (fx.type === "grid") {
+          drawGridPulse(effectCtx, fx, fade);
+        } else if (fx.type === "clinic") {
+          drawClinicRun(effectCtx, fx, fade);
+        } else if (fx.type === "assembly") {
+          drawAssemblyWave(effectCtx, fx, fade);
+        } else if (fx.type === "curfew") {
+          drawCurfewSweep(effectCtx, fx, fade);
+        } else if (fx.type === "investigate") {
+          drawInvestigateSweep(effectCtx, fx, fade);
+        } else if (fx.type === "choice") {
+          drawChoiceImpact(effectCtx, fx, fade);
+        }
+      }
+      effectCtx.restore();
+    }
+
+    function drawTruck(g, x, y, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.translate(x, y);
+      g.fillStyle = "rgba(85,243,255,0.18)";
+      g.fillRect(18, -22, 92, 24);
+      g.fillStyle = "rgba(255,168,88,0.9)";
+      g.fillRect(0, -18, 110, 24);
+      g.fillStyle = "rgba(7,12,18,0.95)";
+      g.fillRect(5, -14, 58, 15);
+      g.fillRect(66, -14, 34, 15);
+      g.fillStyle = "rgba(20,26,34,1)";
+      g.fillRect(12, 3, 88, 20);
+      g.fillStyle = "rgba(120,242,146,0.9)";
+      g.fillRect(20, 7, 28, 7);
+      g.fillStyle = "rgba(85,243,255,0.85)";
+      g.fillRect(56, 7, 34, 7);
+      g.beginPath();
+      g.fillStyle = "rgba(20,26,34,1)";
+      g.arc(26, 25, 8, 0, Math.PI * 2);
+      g.arc(84, 25, 8, 0, Math.PI * 2);
+      g.fill();
+      g.beginPath();
+      g.fillStyle = "rgba(255,168,88,0.7)";
+      g.arc(26, 25, 3, 0, Math.PI * 2);
+      g.arc(84, 25, 3, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    function drawGridPulse(g, fx, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      const x = fx.x;
+      const y = fx.y;
+      const radius = 28 + fx.intensity * 12 + fx.progress * 160;
+      g.strokeStyle = "rgba(85,243,255,0.9)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(x, y, radius, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "rgba(255,168,88,0.5)";
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.arc(x, y, radius * 0.6, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+
+    function drawClinicRun(g, fx, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.translate(fx.x, fx.y);
+      const floatY = Math.sin(fx.progress * Math.PI * 3) * 8;
+      g.translate(0, -70 + floatY);
+      g.fillStyle = "rgba(103,232,255,0.25)";
+      g.fillRect(-18, -12, 36, 24);
+      g.fillStyle = "rgba(101,244,183,0.92)";
+      g.fillRect(-4, -22, 8, 44);
+      g.fillRect(-22, -4, 44, 8);
+      g.strokeStyle = "rgba(255,255,255,0.16)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(-28, 18);
+      g.lineTo(28, 18);
+      g.stroke();
+      g.restore();
+    }
+
+    function drawAssemblyWave(g, fx, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.strokeStyle = "rgba(255,79,216,0.6)";
+      g.lineWidth = 2.5;
+      const y = fx.y + 18;
+      const radius = 26 + fx.progress * 220;
+      g.beginPath();
+      g.arc(fx.x, y, radius, 0, Math.PI * 2);
+      g.stroke();
+      g.strokeStyle = "rgba(255,168,88,0.4)";
+      g.lineWidth = 1;
+      g.beginPath();
+      g.arc(fx.x, y, radius * 0.72, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+
+    function drawCurfewSweep(g, fx, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      const x = fx.x - window.innerWidth * 0.5 + (fx.progress * window.innerWidth);
+      const grd = g.createLinearGradient(x - 120, 0, x + 120, 0);
+      grd.addColorStop(0, "rgba(85,243,255,0)");
+      grd.addColorStop(0.5, "rgba(85,243,255,0.34)");
+      grd.addColorStop(1, "rgba(255,79,216,0)");
+      g.fillStyle = grd;
+      g.fillRect(x - 120, 0, 240, window.innerHeight);
+      g.restore();
+    }
+
+    function drawInvestigateSweep(g, fx, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.strokeStyle = "rgba(255,191,88,0.55)";
+      g.lineWidth = 2;
+      const size = 24 + fx.progress * 120;
+      g.strokeRect(fx.x - size, fx.y - size * 0.7, size * 2, size * 1.4);
+      g.strokeStyle = "rgba(85,243,255,0.5)";
+      g.beginPath();
+      g.moveTo(fx.x - size, fx.y);
+      g.lineTo(fx.x + size, fx.y);
+      g.stroke();
+      g.restore();
+    }
+
+    function drawChoiceImpact(g, fx, alpha) {
+      g.save();
+      g.globalAlpha = alpha;
+      g.strokeStyle = "rgba(85,243,255,0.65)";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(fx.x, fx.y, 24 + fx.progress * 120, 0, Math.PI * 2);
+      g.stroke();
+      g.restore();
+    }
+
+    function drawBursts(dt) {
+      if (!bursts.length) return;
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = bursts.length - 1; i >= 0; i--) {
+        const burst = bursts[i];
+        burst.age += dt;
+        burst.x += burst.vx * dt;
+        burst.y += burst.vy * dt;
+        burst.vx *= 0.985;
+        burst.vy = burst.vy * 0.985 + Math.sin(burst.wobble + burst.age * 20) * 6 * dt;
+        const t = 1 - burst.age / burst.life;
+        if (t <= 0) {
+          bursts.splice(i, 1);
+          continue;
+        }
+        const alpha = t * t;
+        ctx.fillStyle = burst.color;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(burst.x, burst.y, burst.size * (0.8 + (1 - t) * 1.8), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = burst.color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(burst.x, burst.y);
+        ctx.lineTo(burst.x - burst.vx * dt * 0.15, burst.y - burst.vy * dt * 0.15);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function mixColor(a, b, t) {
+      const v = a.map((channel, index) => Math.round(channel + (b[index] - channel) * clamp(t, 0, 1)));
+      return `rgb(${v[0]}, ${v[1]}, ${v[2]})`;
+    }
+
+    function drawHaze(w, h, pollution, time) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 4; i++) {
+        const grd = ctx.createRadialGradient(
+          w * (0.2 + i * 0.2 + Math.sin(time * 0.0002 + i) * 0.03),
+          h * (0.16 + i * 0.09),
+          10,
+          w * (0.25 + i * 0.18),
+          h * (0.24 + i * 0.08),
+          h * (0.18 + pollution * 0.18)
+        );
+        grd.addColorStop(0, `rgba(255, ${120 + i * 18}, 60, ${0.06 + pollution * 0.08})`);
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, w, h * 0.7);
+      }
+      ctx.restore();
+    }
+
+    function drawSkyline(w, h, ai, stability, time) {
+      const base = h * 0.58;
+      const layers = [
+        { count: 18, min: 70, max: 220, alpha: 0.42, y: base + 30, color: [4, 8, 13] },
+        { count: 24, min: 90, max: 310, alpha: 0.72, y: base + 58, color: [5, 11, 18] }
+      ];
+      layers.forEach((layer, layerIndex) => {
+        ctx.fillStyle = `rgba(${layer.color[0]}, ${layer.color[1]}, ${layer.color[2]}, ${layer.alpha})`;
+        const block = w / layer.count;
+        for (let i = 0; i < layer.count; i++) {
+          const pseudo = Math.sin(i * 91.7 + layerIndex * 33.1) * 0.5 + 0.5;
+          const width = block * (0.55 + pseudo * 0.65);
+          const height = layer.min + pseudo * layer.max;
+          const x = i * block + Math.sin(i * 12.3) * block * 0.12;
+          const y = layer.y - height;
+          ctx.fillRect(x, y, width, height);
+
+          const neonEvery = layerIndex ? 3 : 5;
+          if (i % neonEvery === 0) {
+            ctx.fillStyle = `rgba(103,232,255,${0.12 + ai * 0.28})`;
+            ctx.fillRect(x + width * 0.16, y + 12, Math.max(2, width * 0.08), height * 0.62);
+            ctx.fillStyle = `rgba(255,79,216,${0.08 + (1 - stability) * 0.2})`;
+            ctx.fillRect(x + width * 0.64, y + height * 0.24, Math.max(2, width * 0.07), height * 0.55);
+            ctx.fillStyle = `rgba(${layer.color[0]}, ${layer.color[1]}, ${layer.color[2]}, ${layer.alpha})`;
+          }
+
+          if (i % 6 === 1) {
+            ctx.save();
+            ctx.globalCompositeOperation = "screen";
+            ctx.fillStyle = `rgba(255,191,105,${0.08 + Math.sin(time * 0.002 + i) * 0.03})`;
+            ctx.fillRect(x + width * 0.08, y + height * 0.38, width * 0.8, 18);
+            ctx.restore();
+          }
+        }
+      });
+    }
+
+    function drawFloodedStreet(w, h, weather, time) {
+      const y = h * 0.68;
+      const grd = ctx.createLinearGradient(0, y, 0, h);
+      grd.addColorStop(0, "rgba(12, 18, 24, 0.64)");
+      grd.addColorStop(1, "rgba(2, 6, 9, 0.96)");
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, y, w, h - y);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 18; i++) {
+        const yy = y + 18 + i * ((h - y) / 20);
+        const alpha = 0.06 + weather.rain * 0.08;
+        ctx.strokeStyle = i % 3 === 0 ? `rgba(103,232,255,${alpha})` : `rgba(255,191,105,${alpha * 0.8})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = -20; x < w + 20; x += 26) {
+          const wave = Math.sin(x * 0.015 + time * 0.002 + i) * 4;
+          if (x === -20) ctx.moveTo(x, yy + wave);
+          else ctx.lineTo(x, yy + wave);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(w * 0.08, y + 28);
+      ctx.fillStyle = "rgba(255, 191, 105, 0.18)";
+      ctx.fillRect(0, 0, w * 0.22, 3);
+      ctx.fillStyle = "rgba(103, 232, 255, 0.14)";
+      ctx.fillRect(w * 0.62, 8, w * 0.28, 2);
+      ctx.restore();
+    }
+
+    function drawDistrictPulses(w, h, time) {
+      if (!state) return;
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (const district of visibleDistricts()) {
+        const risk = districtRiskScore(district) / 100;
+        const radius = 16 + risk * 44 + Math.sin(time * 0.003 + district.x * 8) * 5;
+        const x = district.x * w;
+        const y = district.y * h;
+        const grd = ctx.createRadialGradient(x, y, 0, x, y, radius);
+        grd.addColorStop(0, `rgba(255,75,92,${0.08 + risk * 0.22})`);
+        grd.addColorStop(0.48, `rgba(255,191,105,${0.04 + risk * 0.08})`);
+        grd.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(103,232,255,${0.08 + (1 - risk) * 0.12})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, 5 + risk * 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawDrones(w, h, dt, ai, time) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (const drone of drones) {
+        drone.x += drone.speed * dt * (0.4 + ai);
+        drone.y += Math.sin(time * 0.002 + drone.phase) * 0.08;
+        if (drone.x > w + 40) drone.x = -40;
+        const beam = 34 + ai * 68;
+        ctx.fillStyle = `rgba(103,232,255,${0.06 + ai * 0.09})`;
+        ctx.beginPath();
+        ctx.moveTo(drone.x, drone.y + 6);
+        ctx.lineTo(drone.x - beam * 0.35, drone.y + beam);
+        ctx.lineTo(drone.x + beam * 0.35, drone.y + beam);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = `rgba(255,255,255,${0.45 + ai * 0.35})`;
+        ctx.fillRect(drone.x - 5, drone.y - 2, 10, 4);
+        ctx.fillStyle = `rgba(255,79,216,${0.24 + ai * 0.24})`;
+        ctx.fillRect(drone.x - 1, drone.y - 8, 2, 12);
+      }
+      ctx.restore();
+    }
+
+    function drawRainAndDust(w, h, dt, weather, pollution) {
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      const rainAlpha = weather.rain;
+      for (const p of particles) {
+        p.x += (p.drift - 70 * weather.rain) * dt;
+        p.y += p.speed * dt * weather.rain;
+        if (p.y > h + 40 || p.x < -60) {
+          p.x = Math.random() * w + 40;
+          p.y = -40;
+        }
+        ctx.strokeStyle = `rgba(185,235,255,${p.alpha * rainAlpha})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.len * 0.28, p.y + p.len);
+        ctx.stroke();
+      }
+      for (const d of dust) {
+        d.x += Math.sin(d.y * 0.02) * dt * 12;
+        d.y -= d.speed * dt * (0.35 + pollution);
+        if (d.y < -10) {
+          d.x = Math.random() * w;
+          d.y = h + 10;
+        }
+        ctx.fillStyle = `rgba(255,191,105,${d.alpha * pollution})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawGlitch(w, h, time, ai) {
+      if (Math.sin(time * 0.0017) < 0.985 - ai * 0.04) return;
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      for (let i = 0; i < 6; i++) {
+        const y = Math.random() * h;
+        const height = 1 + Math.random() * 8;
+        ctx.fillStyle = i % 2 ? "rgba(255,79,216,0.12)" : "rgba(103,232,255,0.12)";
+        ctx.fillRect(Math.random() * 20 - 10, y, w, height);
+      }
+      ctx.restore();
+    }
+
+    function startAmbient() {
+      if (ambient?.running) return stopAmbient();
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) {
+        toast("Web Audio is not available in this browser.", "danger");
+        return;
+      }
+      const audioContext = new AudioContext();
+      const master = audioContext.createGain();
+      master.gain.value = 0.18;
+      master.connect(audioContext.destination);
+
+      const hum = audioContext.createOscillator();
+      hum.type = "sawtooth";
+      hum.frequency.value = 58;
+      const humGain = audioContext.createGain();
+      humGain.gain.value = 0.045;
+      const humFilter = audioContext.createBiquadFilter();
+      humFilter.type = "lowpass";
+      humFilter.frequency.value = 190;
+      hum.connect(humFilter).connect(humGain).connect(master);
+      hum.start();
+
+      const drone = audioContext.createOscillator();
+      drone.type = "sine";
+      drone.frequency.value = 118;
+      const droneGain = audioContext.createGain();
+      droneGain.gain.value = 0.03;
+      drone.connect(droneGain).connect(master);
+      drone.start();
+
+      const bufferSize = audioContext.sampleRate * 2;
+      const noiseBuffer = audioContext.createBuffer(1, bufferSize, audioContext.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+      const rain = audioContext.createBufferSource();
+      rain.buffer = noiseBuffer;
+      rain.loop = true;
+      const rainFilter = audioContext.createBiquadFilter();
+      rainFilter.type = "bandpass";
+      rainFilter.frequency.value = 900;
+      rainFilter.Q.value = 0.8;
+      const rainGain = audioContext.createGain();
+      rainGain.gain.value = 0.05;
+      rain.connect(rainFilter).connect(rainGain).connect(master);
+      rain.start();
+
+      const lfo = audioContext.createOscillator();
+      lfo.frequency.value = 0.07;
+      const lfoGain = audioContext.createGain();
+      lfoGain.gain.value = 18;
+      lfo.connect(lfoGain).connect(drone.frequency);
+      lfo.start();
+
+      ambient = { running: true, audioContext, master, hum, drone, rain, lfo, rainGain };
+      toast("Generated ambience enabled.", "good");
+      render();
+    }
+
+    function stopAmbient() {
+      if (!ambient) return;
+      try {
+        ambient.master.gain.setTargetAtTime(0, ambient.audioContext.currentTime, 0.08);
+        setTimeout(() => {
+          for (const node of [ambient.hum, ambient.drone, ambient.rain, ambient.lfo]) {
+            try { node.stop(); } catch (error) {}
+          }
+          ambient.audioContext.close();
+          ambient = null;
+          render();
+        }, 180);
+      } catch (error) {
+        ambient = null;
+      }
+    }
+
+    function playAlert(kind) {
+      if (!ambient?.running) return;
+      const audioContext = ambient.audioContext;
+      const osc = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      osc.type = kind === "bad" ? "square" : "triangle";
+      osc.frequency.setValueAtTime(kind === "bad" ? 420 : 620, audioContext.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(kind === "bad" ? 160 : 930, audioContext.currentTime + 0.26);
+      gain.gain.setValueAtTime(0.001, audioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(kind === "bad" ? 0.14 : 0.08, audioContext.currentTime + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.32);
+      osc.connect(gain).connect(ambient.master);
+      osc.start();
+      osc.stop(audioContext.currentTime + 0.34);
+    }
+
+    function animationLoop(now) {
+      const dt = Math.min((now - lastFrame) / 1000, 0.05);
+      lastFrame = now;
+      if (state && !paused && !gameOver) {
+        state.clock += dt / DAY_SECONDS;
+        autosaveTimer += dt;
+        if (autosaveTimer > 12) {
+          autosaveTimer = 0;
+          saveState();
+        }
+        if (state.clock >= 1) {
+          advanceDay("The day/night cycle closed on unresolved pressure.");
+        } else if (Math.random() < dt * 0.018 + state.day * dt * 0.0006) {
+          backgroundPulse();
+        }
+        elements.dayProgress.style.setProperty("--w", pct(state.clock * 100));
+      }
+      if (state) drawCity(dt, now);
+      drawActionEffects(dt);
+      requestAnimationFrame(animationLoop);
+    }
+
+    function backgroundPulse() {
+      const district = weightedDistrict();
+      const roll = Math.random();
+      if (roll < 0.34) {
+        applyDistrict(district, { unrest: 2, blackMarket: 1 });
+      } else if (roll < 0.68) {
+        applyDistrict(district, { air: -2, health: -1 });
+      } else {
+        applyGlobal({ info: -1, paranoia: 1 });
+      }
+      if (Math.random() < 0.12 && state.activeCrises.length < 6) {
+        state.activeCrises.push(createCrisis(undefined, district));
+        addFeed(`Emergent alert: a new incident forms in ${district.name}.`, "warn");
+        render();
+      }
+    }
+
+    function initialize(useSave = true) {
+      state = useSave ? loadState() || createNewState() : createNewState();
+      if (!state.activeCrises.length) generateInitialCrises();
+      unlockDistricts();
+      for (const district of state.districts) district.status = districtStatus(district);
+      selectedDistrictId = visibleDistricts()[0]?.id || state.districts[0].id;
+      selectedCrisisId = state.activeCrises[0]?.id || null;
+      paused = false;
+      gameOver = Boolean(state.gameOverReason);
+      elements.introModal.classList.add("show");
+      elements.resumeBtn.disabled = !localStorage.getItem(SAVE_KEY);
+      render();
+    }
+
+    function newGame() {
+      state = createNewState();
+      generateInitialCrises();
+      selectedDistrictId = visibleDistricts()[0].id;
+      selectedCrisisId = state.activeCrises[0]?.id || null;
+      gameOver = false;
+      paused = false;
+      elements.gameOverModal.classList.remove("show");
+      elements.introModal.classList.remove("show");
+      elements.walkthroughModal.classList.remove("show");
+      walkthroughPending = false;
+      saveState();
+      render();
+      toast("New city simulation started.", "good");
+    }
+
+    function openWalkthrough() {
+      walkthroughPending = true;
+      elements.introModal.classList.remove("show");
+      elements.walkthroughModal.classList.add("show");
+      render();
+    }
+
+    function closeWalkthrough() {
+      walkthroughPending = false;
+      elements.walkthroughModal.classList.remove("show");
+      elements.introModal.classList.remove("show");
+      render();
+    }
+
+    elements.beginBtn.addEventListener("click", () => {
+      if (!state) initialize(false);
+      openWalkthrough();
+    });
+
+    elements.resumeBtn.addEventListener("click", () => {
+      state = loadState() || createNewState();
+      if (!state.activeCrises.length) generateInitialCrises();
+      selectedDistrictId = visibleDistricts()[0]?.id || state.districts[0].id;
+      selectedCrisisId = state.activeCrises[0]?.id || null;
+      gameOver = Boolean(state.gameOverReason);
+      elements.introModal.classList.remove("show");
+      elements.walkthroughModal.classList.remove("show");
+      walkthroughPending = false;
+      if (gameOver) elements.gameOverModal.classList.add("show");
+      render();
+      toast("Saved city loaded.", "good");
+    });
+
+    elements.pauseBtn.addEventListener("click", () => {
+      paused = !paused;
+      render();
+    });
+
+    elements.audioBtn.addEventListener("click", startAmbient);
+    elements.saveBtn.addEventListener("click", () => saveState(true));
+    elements.newBtn.addEventListener("click", () => {
+      if (confirm("Start a fresh city and overwrite the current local save?")) {
+        newGame();
+      }
+    });
+    elements.restartBtn.addEventListener("click", newGame);
+    elements.walkthroughStartBtn.addEventListener("click", () => {
+      if (!state) initialize(false);
+      closeWalkthrough();
+    });
+    elements.walkthroughBackBtn.addEventListener("click", () => {
+      elements.walkthroughModal.classList.remove("show");
+      elements.introModal.classList.add("show");
+      walkthroughPending = false;
+      render();
+    });
+    elements.submitScoreBtn.addEventListener("click", async () => {
+      const name = (elements.scoreNameInput.value || "Anonymous").trim().slice(0, 24) || "Anonymous";
+      const payload = {
+        name,
+        days: state?.day || 0,
+        level: state?.level || 1,
+        score: state?.resolvedCount || 0
+      };
+      elements.submitScoreBtn.disabled = true;
+      const result = await submitScore(payload);
+      if (result?.scores) {
+        renderLeaderboard(result.scores);
+        toast("Score submitted.", "good");
+      } else {
+        const fallback = await fetchLeaderboard();
+        renderLeaderboard(fallback);
+        toast("Leaderboard endpoint not configured yet.", "warn");
+      }
+      elements.submitScoreBtn.disabled = false;
+    });
+    elements.continueObserveBtn.addEventListener("click", () => {
+      elements.gameOverModal.classList.remove("show");
+      paused = true;
+      render();
+    });
+
+    window.addEventListener("resize", resizeCanvas);
+
+    resizeCanvas();
+    initialize(true);
+    loadLeaderboardIntoView();
+    elements.walkthroughModal.classList.remove("show");
+    requestAnimationFrame(animationLoop);
+  </script>
+</body>
+</html>
